@@ -1,7 +1,7 @@
-# NoteBox v1 Master Handoff, v3.4
+# NoteBox v1 Master Handoff, v3.5
 
 Audience: Google Antigravity agents, product, design, frontend, backend, AI, QA, App Store, and marketing
-Status: Canonical v3.4 production handoff, preserving the working v2 user flow, incorporating v3.3 hygiene fixes, and locking the finalized brand-line doctrine
+Status: Canonical v3.5 production handoff, preserving the working v2 user flow, keeping all v3.5 hardening, and locking the official brand-line implementation doctrine
 Platform: iOS-first, App Store-bound
 Founder workflow: PC-based review through Google Antigravity, Figma, Expo EAS builds, TestFlight, and iPhone testing
 Product name: NoteBox
@@ -9,37 +9,17 @@ Previous project name: Noted
 
 Rule: If something is not in this document, it is not part of v1 unless explicitly approved later.
 
-## Repository-wide production safety doctrine
-
-The NoteBox repository must use protected branch development.
-
-The canonical production branch is `main`.
-
-No direct pushes to `main` are allowed.
-
-All production changes must go through pull requests.
-
-All production-code changes require Evidence-Based TDD.
-
-All releases require a release branch and release candidate verification.
-
-All production hotfixes require a hotfix branch, regression test, verification, and merge to `main` through a pull request.
-
-A passing feature branch is not a passing application.
-
-A targeted test run is not release verification.
-
-No TestFlight or App Store submission may proceed until the integrated release candidate passes the full release gate.
+Document scope: This handoff defines the product, user experience, data, privacy, entitlement, AI, and App Store requirements. Repository workflow and emergency hotfix procedures are maintained separately in the engineering documentation and do not alter the product requirements here.
 
 ---
 
-## v3.4 build directive, read before coding
+## v3.5 build directive, read before coding
 
-This v3.4 handoff **does not redesign the working product**.
+This v3.5 handoff **does not redesign the working product**.
 
 The v2 screen flow, locked Home system, colors, components, no-scroll rule, bottom dock, carousel, Notes, Receipts, People, Perspectives, Categories, Profile, Upgrade, Patterns preview, and privacy return remain the working foundation.
 
-The purpose of v3.4 is to harden the doctrine before more code is written so Antigravity does not bake avoidable App Store, privacy, entitlement, AI, data-retention, or account-deletion mistakes into the architecture.
+The purpose of v3.5 is to harden the doctrine before more code is written so Antigravity does not bake avoidable App Store, privacy, entitlement, AI, data-retention, or account-deletion mistakes into the architecture.
 
 Implementation rule:
 
@@ -47,10 +27,10 @@ Implementation rule:
 Do not rebuild the app from scratch.
 Do not change the settled visual direction.
 Do not replace the working flow.
-Patch only the missing doctrine, data safety, compliance, and entitlement rails defined in this v3.4 handoff.
+Patch only the missing doctrine, data safety, compliance, and entitlement rails defined in this v3.5 handoff.
 ```
 
-Critical v3.4 additions:
+Critical v3.5 additions:
 
 - Lightweight adult eligibility gate, self-attestation only.
 - In-app account deletion.
@@ -64,7 +44,7 @@ Critical v3.4 additions:
 - Safety resources must match launch geography, or launch geography must be limited.
 - Multisensory feedback sync rule restored.
 - Compliance QA lane added.
-- Brand-line stack locked: App Store subtitle, Home tagline, onboarding support line.
+- Brand-line stack locked: official tagline, onboarding promise, launch claim, and support line.
 
 ---
 
@@ -100,9 +80,9 @@ If AI disappeared tomorrow, the user's saved Notes, Receipts, People tags, Searc
 
 ---
 
-## 1. Canonical v2/v3.4 changes
+## 1. Canonical v2/v3.5 changes
 
-This v3.4 handoff preserves the working v2 user flow board and visual direction, then adds the minimum build-safety doctrine needed before App Store-bound coding continues.
+This v3.5 handoff preserves the working v2 user flow board and visual direction, then adds the minimum build-safety doctrine needed before App Store-bound coding continues.
 
 ### New locked navigation model
 
@@ -182,7 +162,7 @@ Long content uses:
 - Compact preview with View all
 - Segmented tabs
 
-### Canonical v3.4 hardening changes
+### Canonical v3.5 hardening changes
 
 The following additions are now part of the production doctrine and must be implemented without changing the already-working visual flow:
 
@@ -198,9 +178,59 @@ The following additions are now part of the production doctrine and must be impl
 10. Add launch geography rule for crisis resource cards.
 11. Restore multisensory sync timing from the original haptics doctrine.
 12. Add a compliance QA lane.
-13. Replace the old Home tagline with the approved brand-line stack.
+13. Lock the official brand-line stack for build implementation.
 
 These changes do not alter the product promise. They protect it.
+
+### Canonical brand-line stack for implementation
+
+These lines are locked for v1 and supersede all earlier tagline drafts in the master handoff, design file, App Store notes, marketing notes, mockups, and Antigravity prompts.
+
+Official tagline:
+
+```text
+Private notes, real context, clearer perspective.
+```
+
+Implementation:
+
+- Use directly under the NoteBox wordmark on Home.
+- Use as the primary short product line in App Store screenshots and marketing surfaces where space allows.
+- Do not replace it with any older draft tagline or experimental brand line.
+
+Onboarding promise:
+
+```text
+Save the note, the screenshot, and the context.
+```
+
+Implementation:
+
+- Use during activation onboarding before or around Create First Box and First Note Composer.
+- Use to explain the first-value action without therapy language or productivity language.
+
+Launch claim:
+
+```text
+The note is not the whole story. The context is.
+```
+
+Implementation:
+
+- Use on launch marketing, App Store screenshots, landing page hero sections, and campaign creative.
+- Use when explaining why NoteBox is not a generic notes app.
+
+Support line:
+
+```text
+NoteBox keeps notes, screenshots, receipts, people, and perspective together in private Boxes.
+```
+
+Implementation:
+
+- Use when the product needs a clear one-sentence explanation.
+- Use in onboarding education, App Store description, marketing site copy, support docs, and Antigravity build notes.
+- Keep the wording exact unless a platform character limit requires a shorter variant.
 
 ---
 
@@ -1041,10 +1071,16 @@ Core concept:
 NoteBox is where you keep the moments you do not want to lose.
 ```
 
-Supporting line:
+Onboarding promise:
 
 ```text
-Each Box holds notes, receipts, and context for a person or situation.
+Save the note, the screenshot, and the context.
+```
+
+Support line:
+
+```text
+NoteBox keeps notes, screenshots, receipts, people, and perspective together in private Boxes.
 ```
 
 Perspective education:
@@ -1114,7 +1150,7 @@ Top:
 - Status bar
 - NoteBox icon
 - NoteBox wordmark
-- Exact Home tagline: Private Boxes for real-life context.
+- Exact Home tagline: Private notes, real context, clearer perspective.
 - Notification/status circle
 
 Middle:
@@ -3865,29 +3901,37 @@ Use:
 - Perspective is optional
 - Record is primary
 
-Canonical App Store subtitle candidate:
+Official tagline:
 
 ```text
-Private notes, receipts, and context.
+Private notes, real context, clearer perspective.
 ```
 
-Canonical Home tagline:
+Onboarding promise:
 
 ```text
-Private Boxes for real-life context.
+Save the note, the screenshot, and the context.
 ```
 
-Supporting onboarding line:
+Launch claim:
 
 ```text
-Keep private notes where they belong.
+The note is not the whole story. The context is.
 ```
 
-Longer explanation:
+Support line:
 
 ```text
-Create private Boxes for people, situations, topics, or events, then keep the notes, receipts, people, and context together.
+NoteBox keeps notes, screenshots, receipts, people, and perspective together in private Boxes.
 ```
+
+Implementation rules:
+
+- The official tagline replaces all prior Home tagline drafts.
+- The onboarding promise is the first-value explanation during setup.
+- The launch claim is for App Store screenshots, landing page hero copy, and campaign creative.
+- The support line is the clearest one-sentence product explanation.
+- Do not use older tagline drafts as canonical copy in the build.
 
 Legacy positioning line, marketing only:
 
@@ -3998,7 +4042,7 @@ Upgrade and Not now receive the same neutral micro-interaction haptic.
 
 ---
 
-## 30. Known v2/v3.4 flow issues and resolutions
+## 30. Known v2/v3.5 flow issues and resolutions
 
 ### Issue 1: Bottom dock changed from older spec
 
@@ -4381,7 +4425,11 @@ These are absolute.
 - Backend mandatory.
 - Sign in with Apple.
 - Home uses locked v2 design.
-- Home tagline is exactly: Private Boxes for real-life context.
+- Official tagline is exactly: Private notes, real context, clearer perspective.
+- Home uses the official tagline directly under the NoteBox wordmark.
+- Onboarding promise is exactly: Save the note, the screenshot, and the context.
+- Launch claim is exactly: The note is not the whole story. The context is.
+- Support line is exactly: NoteBox keeps notes, screenshots, receipts, people, and perspective together in private Boxes.
 - Home has connected search and category tray.
 - Home has circular Box carousel and global search.
 - Carousel ordered by recency.
@@ -4540,7 +4588,7 @@ Countermeasure:
 
 Final 10th man verdict:
 
-This v3.4 handoff is build-ready if the team preserves the working v2 flow and implements the added adult eligibility, account deletion, provider-retention, SecureStore, no-social, audio-consent, and notification clarification rules without redesigning the app.
+This v3.5 handoff is build-ready if the team preserves the working v2 flow and implements the added adult eligibility, account deletion, provider-retention, SecureStore, no-social, audio-consent, and notification clarification rules without redesigning the app.
 
 ---
 
@@ -4563,4 +4611,4 @@ Do not over-collect data.
 Do not overpromise privacy.
 ```
 
-End of v3.4 master handoff.
+End of v3.5 master handoff.

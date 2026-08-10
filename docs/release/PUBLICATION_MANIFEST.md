@@ -18,7 +18,6 @@ This manifest records the reviewed content imported into the clean publication r
 | `.github/` | Repository | `f26e7bb` | Workflow/governance | CI and ownership rules | Included; `@NotedOISapp` identity confirmed July 21, 2026 |
 | `AGENTS.md` | Repository | `f26e7bb` | Governance | Canonical engineering constraints | Included |
 | `README.md` | Repository | `f26e7bb` | Documentation | Canonical workspace entry point | Included with corrected repository-relative release link |
-| `NoteBox v1 Master Handoff.md` | Product | `f26e7bb` | Documentation pointer | Points to the editable canonical specification | Included |
 | `docs/product/` | Product | `f26e7bb` | Documentation | Canonical editable product specification | Included |
 | `docs/architecture/` | Repository/API/Mobile | `f26e7bb` | Documentation | Current branching, environment, migration, and testing rules | Included except stale audits listed below |
 | `docs/compliance/INCIDENT_RESPONSE.md` | Compliance | `f26e7bb` | Documentation | Operational incident process | Included |
@@ -35,6 +34,7 @@ This manifest records the reviewed content imported into the clean publication r
 | Path or content | Classification | Reason |
 | --- | --- | --- |
 | Legacy `.git/` and every legacy ref | Unsafe history | Contains accidental mode `160000`, operator files, and imported repository ancestry |
+| `NoteBox v1 Master Handoff.md` | Removed pointer | The single canonical handoff is linked from `README.md` and lives under `docs/product/` |
 | `NoteBox` | Accidental gitlink | Mobile source is flattened and reviewed under `apps/mobile` |
 | `.agents/`, `..agents/`, Athena and Superpowers | Local/external tooling | Not first-party shipping source |
 | `antigravity-awesome-skills`, `nango`, `ruflo` and archived copies | External repositories | Must be installed separately if ever required; not application source |

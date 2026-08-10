@@ -4,10 +4,10 @@ import { and, eq } from 'drizzle-orm';
 import { app } from '../index.js';
 import { db } from '../db/index.js';
 import {
-  addMores, aiResponses, entitlements, notePerspectiveStates, noteVersions,
+  addMores, aiResponses, entitlements, notePerspectiveStates, notes, noteVersions,
   perspectiveContextAddMores, perspectiveContextNotes, perspectiveContextReceipts,
   perspectiveGenerationProfiles, perspectiveGenerationSets, perspectiveUsageLedger,
-  privacyPreferences, receiptAiAuthorizations, receiptExtractionRevisions, receipts,
+  privacyPreferences, receiptAiAuthorizations, receiptExtractionRevisions, receipts, users,
 } from '../db/schema.js';
 import { encrypt } from '../utils/crypto.js';
 import { setPerspectiveBeforeProviderHook, setPerspectiveTestGenerator } from './perspectives.js';
@@ -29,11 +29,19 @@ describe('locked Perspective Context lifecycle', () => {
   let olderNoteId: string;
   let activeSnapshotId: string;
 
+  async function createTestNote(body: string) {
+    const encryptedBody = encrypt(body);
+    const [note] = await db.insert(notes).values({ userId, boxId, body: encryptedBody }).returning();
+    await db.insert(noteVersions).values({ noteId: note.id, body: encryptedBody, versionNum: 1 });
+    return note;
+  }
+
   beforeAll(async () => {
     const auth = await request(app).post('/v1/auth/apple').send({ appleId: 'perspective_context_user', displayName: 'Perspective Context User' });
     token = auth.body.accessToken; userId = auth.body.user.id;
     await request(app).post('/v1/auth/eligibility').set('Authorization', `Bearer ${token}`).send({ attestAdult: true });
     await db.update(entitlements).set({ plan: 'paid' }).where(eq(entitlements.userId, userId));
+    await db.update(users).set({ role: 'developer' }).where(eq(users.id, userId));
     await request(app).patch('/v1/privacy/preferences').set('Authorization', `Bearer ${token}`).send({ aiProcessingAllowed: true, thirdPartyAiAllowed: true });
     boxId = (await request(app).post('/v1/boxes').set('Authorization', `Bearer ${token}`).send({ name: 'Mom' })).body.id;
     olderNoteId = (await request(app).post('/v1/notes').set('Authorization', `Bearer ${token}`).send({ boxId, body: 'An older note with enough concrete context about a cancelled plan.' })).body.id;
@@ -64,7 +72,7 @@ describe('locked Perspective Context lifecycle', () => {
     const response = await request(app).post(`/v1/notes/${baseNoteId}/perspectives`)
       .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'full-set-initial')
       .send({ generationMode: 'FULL_SET', selectedNoteIds: [olderNoteId, baseNoteId] });
-    expect(response.status).toBe(200);
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
     expect(response.body.mode).toBe('FULL_SET');
     expect(response.body.perspectives).toHaveLength(3);
     activeSnapshotId = response.body.contextSnapshotId;
@@ -78,7 +86,7 @@ describe('locked Perspective Context lifecycle', () => {
   });
 
   it('returns five duplicate retries from one idempotency record with one provider request', async () => {
-    const note = (await request(app).post('/v1/notes').set('Authorization', `Bearer ${token}`).send({ boxId, body: 'A separate note for duplicate request suppression and enough detail.' })).body;
+    const note = await createTestNote('A separate note for duplicate request suppression and enough detail.');
     let calls = 0;
     setPerspectiveTestGenerator((input) => { calls += 1; return generateTestPerspectives(input); });
     const makeRequest = () => request(app).post(`/v1/notes/${note.id}/perspectives`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'same-key-five-times').send({ generationMode: 'FULL_SET' });
@@ -91,7 +99,7 @@ describe('locked Perspective Context lifecycle', () => {
 
   it('rejects one idempotency key reused with materially different Context', async () => {
     const first = await request(app).post(`/v1/notes/${baseNoteId}/perspectives`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'reused-key').send({ generationMode: 'FULL_SET', selectedNoteIds: [] });
-    expect(first.status).toBe(200);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
     activeSnapshotId = first.body.contextSnapshotId;
     const changed = await request(app).post(`/v1/notes/${baseNoteId}/perspectives`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'reused-key').send({ generationMode: 'FULL_SET', selectedNoteIds: [olderNoteId] });
     expect(changed.status).toBe(409);
@@ -103,7 +111,7 @@ describe('locked Perspective Context lifecycle', () => {
     const response = await request(app).post(`/v1/notes/${baseNoteId}/perspectives`)
       .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'single-objective-v2')
       .send({ generationMode: 'SINGLE_STATE', targetState: 'objective', contextSnapshotId: activeSnapshotId });
-    expect(response.status).toBe(200);
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
     expect(response.body.perspectives).toHaveLength(1);
     expect(response.body.perspectives[0].perspectiveType).toBe('objective');
     const after = await db.select().from(aiResponses).where(and(eq(aiResponses.contextSnapshotId, activeSnapshotId), eq(aiResponses.isCurrent, true)));
@@ -123,7 +131,7 @@ describe('locked Perspective Context lifecycle', () => {
   });
 
   it('defaults eligible Receipts to included, blocks unresolved authorization, and honors explicit exclusion', async () => {
-    const note = (await request(app).post('/v1/notes').set('Authorization', `Bearer ${token}`).send({ boxId, body: 'A Receipt context note with enough detail for a complete Perspective.' })).body;
+    const note = await createTestNote('A Receipt context note with enough detail for a complete Perspective.');
     const [receipt] = await db.insert(receipts).values({ noteId: note.id, userId, storageKey: `${userId}/${note.id}/receipt`, contentType: 'image/png', sha256: 'a'.repeat(64), sizeBytes: 10n, scanStatus: 'clean' }).returning();
     const [revision] = await db.insert(receiptExtractionRevisions).values({ receiptId: receipt.id, userId, extractedText: encrypt('Cab receipt $24.00'), contentDigest: 'c'.repeat(64), strategyVersion: 'test-v1', searchEligible: true }).returning();
     const blocked = await request(app).post(`/v1/notes/${note.id}/perspectives`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'receipt-unresolved').send({ generationMode: 'FULL_SET' });
@@ -131,16 +139,16 @@ describe('locked Perspective Context lifecycle', () => {
     expect(blocked.body.error).toBe('RECEIPT_CONTEXT_UNRESOLVED');
     await db.insert(receiptAiAuthorizations).values({ receiptId: receipt.id, extractionRevisionId: revision.id, userId, policyVersion: 'test-v1' });
     const included = await request(app).post(`/v1/notes/${note.id}/perspectives`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'receipt-included').send({ generationMode: 'FULL_SET' });
-    expect(included.status).toBe(200);
+    expect(included.status, JSON.stringify(included.body)).toBe(200);
     expect(await db.select().from(perspectiveContextReceipts).where(and(eq(perspectiveContextReceipts.snapshotId, included.body.contextSnapshotId), eq(perspectiveContextReceipts.included, true)))).toHaveLength(1);
     const excluded = await request(app).post(`/v1/notes/${note.id}/perspectives`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'receipt-excluded').send({ generationMode: 'FULL_SET', excludedReceiptIds: [receipt.id] });
-    expect(excluded.status).toBe(200);
+    expect(excluded.status, JSON.stringify(excluded.body)).toBe(200);
     const [membership] = await db.select().from(perspectiveContextReceipts).where(eq(perspectiveContextReceipts.snapshotId, excluded.body.contextSnapshotId));
     expect(membership).toMatchObject({ state: 'eligible_excluded', included: false });
   });
 
   it('revalidates Receipt authorization at the provider boundary and releases allowance on revocation', async () => {
-    const note = (await request(app).post('/v1/notes').set('Authorization', `Bearer ${token}`).send({ boxId, body: 'Boundary authorization note with enough detail for generation.' })).body;
+    const note = await createTestNote('Boundary authorization note with enough detail for generation.');
     const [receipt] = await db.insert(receipts).values({ noteId: note.id, userId, storageKey: `${userId}/${note.id}/boundary`, contentType: 'image/png', sha256: 'd'.repeat(64), sizeBytes: 10n, scanStatus: 'clean' }).returning();
     const [revision] = await db.insert(receiptExtractionRevisions).values({ receiptId: receipt.id, userId, extractedText: encrypt('Approved extraction'), contentDigest: 'e'.repeat(64), strategyVersion: 'test-v1', searchEligible: true }).returning();
     const [authorization] = await db.insert(receiptAiAuthorizations).values({ receiptId: receipt.id, extractionRevisionId: revision.id, userId, policyVersion: 'test-v1' }).returning();
@@ -159,8 +167,9 @@ describe('locked Perspective Context lifecycle', () => {
   });
 
   it('serializes FULL_SET and SINGLE_STATE through one Note-level nonterminal slot', async () => {
-    const note = (await request(app).post('/v1/notes').set('Authorization', `Bearer ${token}`).send({ boxId, body: 'Concurrency note with enough clear detail for Perspective generation.' })).body;
+    const note = await createTestNote('Concurrency note with enough clear detail for Perspective generation.');
     const full = await request(app).post(`/v1/notes/${note.id}/perspectives`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'concurrency-initial').send({ generationMode: 'FULL_SET' });
+    expect(full.status, JSON.stringify(full.body)).toBe(200);
     let release!: () => void;
     let entered!: () => void;
     const enteredProvider = new Promise<void>((resolve) => { entered = resolve; });
@@ -179,12 +188,13 @@ describe('locked Perspective Context lifecycle', () => {
   });
 
   it('pins SINGLE_STATE to the active FULL_SET model after defaults change', async () => {
-    const note = (await request(app).post('/v1/notes').set('Authorization', `Bearer ${token}`).send({ boxId, body: 'Profile pinning note with a clear event and enough detail.' })).body;
+    const note = await createTestNote('Profile pinning note with a clear event and enough detail.');
     process.env.PERSPECTIVE_MODEL = 'model-a';
     const full = await request(app).post(`/v1/notes/${note.id}/perspectives`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'model-a-full').send({ generationMode: 'FULL_SET' });
+    expect(full.status, JSON.stringify(full.body)).toBe(200);
     process.env.PERSPECTIVE_MODEL = 'model-b';
     const single = await request(app).post(`/v1/notes/${note.id}/perspectives`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'model-a-single').send({ generationMode: 'SINGLE_STATE', targetState: 'objective', contextSnapshotId: full.body.contextSnapshotId });
-    expect(single.status).toBe(200);
+    expect(single.status, JSON.stringify(single.body)).toBe(200);
     const [generation] = await db.select().from(perspectiveGenerationSets).where(eq(perspectiveGenerationSets.id, single.body.generationSetId));
     const [profile] = await db.select().from(perspectiveGenerationProfiles).where(eq(perspectiveGenerationProfiles.id, generation.generationProfileId));
     expect(profile.model).toBe('model-a');

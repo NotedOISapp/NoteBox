@@ -155,6 +155,8 @@ async function invokeProvider(input: PerspectiveTestGeneratorInput, providerRequ
 router.post('/:id/perspectives', auditRoute('generate_perspectives', 'note'), async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const userId = req.user!.userId;
   const baseNoteId = req.params.id as string;
+  const [baseNote] = await db.select().from(notes).where(and(eq(notes.id, baseNoteId), eq(notes.userId, userId), isNull(notes.deletedAt))).limit(1);
+  if (!baseNote) { res.status(404).json({ error: 'NotFoundError' }); return; }
   const idempotencyKey = req.header('Idempotency-Key')?.trim();
   if (!idempotencyKey || idempotencyKey.length > 200) { res.status(400).json({ error: 'IDEMPOTENCY_KEY_REQUIRED' }); return; }
   const parsed = requestSchema.safeParse(req.body);
@@ -173,8 +175,6 @@ router.post('/:id/perspectives', auditRoute('generate_perspectives', 'note'), as
   let generationSetId: string | null = null;
   let processingJobId: string | null = null;
   try {
-    const [baseNote] = await db.select().from(notes).where(and(eq(notes.id, baseNoteId), eq(notes.userId, userId), isNull(notes.deletedAt))).limit(1);
-    if (!baseNote) { res.status(404).json({ error: 'NotFoundError' }); return; }
     const [prefs] = await db.select().from(privacyPreferences).where(eq(privacyPreferences.userId, userId)).limit(1);
     if (!prefs?.aiProcessingAllowed || !prefs.thirdPartyAiAllowed) { res.status(403).json({ error: 'ConsentRequired' }); return; }
     const entitlement = await getEffectiveEntitlement(userId);
@@ -332,7 +332,7 @@ router.post('/:id/perspectives', auditRoute('generate_perspectives', 'note'), as
       for (const state of states) {
         const block = raw[state];
         if (parsed.data.generationMode === 'SINGLE_STATE') await tx.update(aiResponses).set({ isCurrent: false }).where(and(eq(aiResponses.userId, userId), eq(aiResponses.contextSnapshotId, snapshotId!), eq(aiResponses.perspectiveType, state), eq(aiResponses.isCurrent, true)));
-        const [previous] = await tx.select({ versionNum: aiResponses.versionNum }).from(aiResponses).where(and(eq(aiResponses.userId, userId), eq(aiResponses.contextSnapshotId, snapshotId!), eq(aiResponses.perspectiveType, state))).orderBy(desc(aiResponses.versionNum)).limit(1);
+        const [previous] = await tx.select({ versionNum: aiResponses.versionNum }).from(aiResponses).where(and(eq(aiResponses.userId, userId), eq(aiResponses.noteId, baseNoteId), eq(aiResponses.perspectiveType, state))).orderBy(desc(aiResponses.versionNum)).limit(1);
         const [row] = await tx.insert(aiResponses).values({ noteId: baseNoteId, userId, perspectiveType: state, responseText: encrypt(normalizePunctuation(block.responseText)), modelProvider: profileProvider, modelVersion: profileModel, lineageId: generationSetId!, generationSetId: generationSetId!, contextSnapshotId: snapshotId!, generationProfileId: profileId!, provenanceStatus: 'revision_proven', versionNum: (previous?.versionNum ?? 0) + 1, isCurrent: true }).returning();
         inserted.push(row);
       }
@@ -364,7 +364,7 @@ router.get('/:id/perspectives', async (req: AuthenticatedRequest, res: Response)
   const userId = req.user!.userId;
   const noteId = req.params.id as string;
   const [note] = await db.select({ id: notes.id }).from(notes).where(and(eq(notes.id, noteId), eq(notes.userId, userId), isNull(notes.deletedAt))).limit(1);
-  if (!note) { res.status(404).json({ error: 'NotFoundError' }); return; }
+  if (!note) { res.json({ activeGenerationSetId: null, activeContextSnapshotId: null, perspectives: [], contextDetails: null }); return; }
   const [state] = await db.select().from(notePerspectiveStates).where(and(eq(notePerspectiveStates.noteId, noteId), eq(notePerspectiveStates.userId, userId))).limit(1);
   if (state?.activeContextSnapshotId) {
     const rows = await db.select().from(aiResponses).where(and(eq(aiResponses.userId, userId), eq(aiResponses.noteId, noteId), eq(aiResponses.contextSnapshotId, state.activeContextSnapshotId), eq(aiResponses.isCurrent, true))).orderBy(aiResponses.perspectiveType);

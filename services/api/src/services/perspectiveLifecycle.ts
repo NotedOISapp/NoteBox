@@ -43,13 +43,17 @@ export function validateGenerationRequest(input: {
 }
 
 export function assertAtomicProviderResponse(mode: GenerationMode, response: Partial<Record<PerspectiveState, unknown>>, targetState?: PerspectiveState) {
-  const validText = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
+  const validBlock = (value: unknown): boolean => {
+    if (!value || typeof value !== 'object') return false;
+    const block = value as Record<string, unknown>;
+    return typeof block.responseText === 'string' && block.responseText.trim().length > 0;
+  };
   if (mode === 'FULL_SET') {
-    if (!validText(response.aligned) || !validText(response.objective) || !validText(response.unfiltered)) throw new Error('INVALID_PROVIDER_RESPONSE');
+    if (!validBlock(response.aligned) || !validBlock(response.objective) || !validBlock(response.unfiltered)) throw new Error('INVALID_PROVIDER_RESPONSE');
     return { aligned: response.aligned, objective: response.objective, unfiltered: response.unfiltered };
   }
-  if (!targetState || !validText(response[targetState]) || Object.entries(response).some(([state, value]) => state !== targetState && value !== undefined)) throw new Error('INVALID_PROVIDER_RESPONSE');
-  return { [targetState]: response[targetState] } as Partial<Record<PerspectiveState, string>>;
+  if (!targetState || !validBlock(response[targetState]) || Object.entries(response).some(([state, value]) => state !== targetState && value !== undefined)) throw new Error('INVALID_PROVIDER_RESPONSE');
+  return { [targetState]: response[targetState] };
 }
 
 export function selectActivePerspectiveResponses<T extends { contextSnapshotId: string | null; perspectiveState: PerspectiveState; isCurrent: boolean }>(activeContextSnapshotId: string, responses: readonly T[]): T[] {

@@ -24,9 +24,10 @@ describe('Perspective generation lifecycle', () => {
   });
 
   it('requires a complete atomic FULL_SET response', () => {
-    expect(assertAtomicProviderResponse('FULL_SET', { aligned: 'a', objective: 'o', unfiltered: 'u' })).toEqual({ aligned: 'a', objective: 'o', unfiltered: 'u' });
-    expect(() => assertAtomicProviderResponse('FULL_SET', { aligned: 'a', objective: 'o' })).toThrowError('INVALID_PROVIDER_RESPONSE');
-    expect(assertAtomicProviderResponse('SINGLE_STATE', { objective: 'o' }, 'objective')).toEqual({ objective: 'o' });
+    const block = (responseText: string) => ({ responseText });
+    expect(assertAtomicProviderResponse('FULL_SET', { aligned: block('a'), objective: block('o'), unfiltered: block('u') })).toEqual({ aligned: block('a'), objective: block('o'), unfiltered: block('u') });
+    expect(() => assertAtomicProviderResponse('FULL_SET', { aligned: block('a'), objective: block('o') })).toThrowError('INVALID_PROVIDER_RESPONSE');
+    expect(assertAtomicProviderResponse('SINGLE_STATE', { objective: block('o') }, 'objective')).toEqual({ objective: block('o') });
   });
 
   it('selects current responses only through the Note active snapshot', () => {

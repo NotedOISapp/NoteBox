@@ -58,10 +58,10 @@ router.get('/', async (req: AuthenticatedRequest, res: Response): Promise<void> 
           for (const alias of aliases.filter((item) => item.personId === mention.linkedPersonId)) fields.push({ type: 'person', text: alias.rawValue });
         }
       }
-      return { id: `note:${note.id}`, createdAt: note.createdAt.toISOString(), fields };
+      return { id: `note:${note.id}`, createdAt: note.createdAt?.toISOString?.() ?? new Date(0).toISOString(), fields };
     });
     if (entityType === 'all') {
-      for (const box of ownedBoxes) records.push({ id: `box:${box.id}`, createdAt: box.createdAt.toISOString(), fields: [{ type: 'box_title', text: box.name }] });
+      for (const box of ownedBoxes) records.push({ id: `box:${box.id}`, createdAt: box.createdAt?.toISOString?.() ?? new Date(0).toISOString(), fields: [{ type: 'box_title', text: box.name }] });
     }
     const options = { query: q, dateFrom, dateTo, sort, page, limit };
     const ranked = canonicalSearch(records, options);

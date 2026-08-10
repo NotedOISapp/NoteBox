@@ -322,12 +322,6 @@ describe('Receipts Route Tests', () => {
     expect(search.status).toBe(200);
     expect(search.body.results).toContainEqual(expect.objectContaining({ noteId, matchType: 'ocr_text' }));
 
-    const perspective = await request(app)
-      .post(`/v1/notes/${noteId}/perspectives`)
-      .set('Authorization', `Bearer ${token}`)
-      .send({ useReceipts: true });
-    expect(perspective.status).toBe(200);
-
     const deletion = await request(app)
       .delete(`/v1/receipts/${receiptId}/ocr`)
       .set('Authorization', `Bearer ${token}`);

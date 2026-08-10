@@ -12,6 +12,8 @@ The record comes first. AI comes second.
 
 If AI disappeared, the user's saved Notes, Receipts, People tags, Search, Boxes, Add more blocks, exports, and continuity should still make NoteBox valuable.
 
+Canonical product requirements: [NoteBox v1 Master Handoff, v3.5](docs/product/NOTEBOX_V1_MASTER_HANDOFF.md)
+
 ---
 
 ## Start Here: Where Should I Make a Change?

@@ -25,6 +25,7 @@ const FREE_CAPABILITIES: Record<string, boolean> = {
   patterns: false,
   export: false,
   allPerspectiveControls: false,
+  advancedPerspectiveContext: false,
 };
 
 export function normalizeEntitlement(entitlement: BackendEntitlement): NormalizedEntitlement {

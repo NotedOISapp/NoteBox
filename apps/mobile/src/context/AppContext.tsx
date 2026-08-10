@@ -71,6 +71,8 @@ export interface AIPerspective {
   unfiltered: string;
   intensity?: 'mild' | 'bold' | 'savage';
   scope?: 'single_note' | 'box_history' | 'people_across_boxes';
+  activeContextSnapshotId?: string;
+  activeGenerationSetId?: string;
 }
 
 interface AppContextType {
@@ -101,7 +103,7 @@ interface AppContextType {
   hapticSetting: 'Standard' | 'Light' | 'Off';
   setHapticSetting: (setting: 'Standard' | 'Light' | 'Off') => void;
   syncWithBackend: () => Promise<void>;
-  regeneratePerspectives: (noteId: string, intensity: 'mild' | 'bold' | 'savage', scope?: 'single_note' | 'box_history' | 'people_across_boxes', useReceipts?: boolean) => Promise<void>;
+  regeneratePerspectives: (noteId: string, intensity: 'mild' | 'bold' | 'savage', scope?: 'single_note' | 'box_history' | 'people_across_boxes', useReceipts?: boolean, contextIntent?: { selectedNoteIds: string[]; excludedReceiptIds: string[]; requestedPersonIds: string[] }, targetState?: 'aligned' | 'objective' | 'unfiltered') => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -682,30 +684,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     await flushMutationQueue().catch(() => undefined);
     const resolvedId = await resolveMappedId(tempId);
-    if (resolvedId !== tempId && await AsyncStorage.getItem('ai_consent_granted') === 'true') {
-      try {
-        const aiData = await api.perspectives.generate(resolvedId);
-        const aligned = aiData.perspectives.find((item: any) => item.perspectiveType === 'aligned');
-        const objective = aiData.perspectives.find((item: any) => item.perspectiveType === 'objective');
-        const unfiltered = aiData.perspectives.find((item: any) => item.perspectiveType === 'unfiltered');
-        if (aligned && objective && unfiltered) {
-          const response: AIPerspective = {
-            aligned: aligned.responseText,
-            objective: objective.responseText,
-            unfiltered: unfiltered.responseText,
-            intensity: unfiltered.intensity,
-            scope: aligned.contextScope || 'single_note',
-          };
-          setPerspectives((previous) => {
-            const next = { ...previous, [resolvedId]: response };
-            saveLocal('notebox_perspectives', next);
-            return next;
-          });
-        }
-      } catch (error) {
-        console.warn('Perspective generation remains pending:', error);
-      }
-    }
     return resolvedId;
   };
 
@@ -795,22 +773,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return resolveMappedId(tempId);
   };
 
-  const regeneratePerspectives = async (noteId: string, intensity: 'mild' | 'bold' | 'savage', scope?: 'single_note' | 'box_history' | 'people_across_boxes', useReceipts = false) => {
+  const regeneratePerspectives = async (noteId: string, intensity: 'mild' | 'bold' | 'savage', scope?: 'single_note' | 'box_history' | 'people_across_boxes', useReceipts = false, contextIntent?: { selectedNoteIds: string[]; excludedReceiptIds: string[]; requestedPersonIds: string[] }, targetState?: 'aligned' | 'objective' | 'unfiltered') => {
     const consentKey = ['ai', 'consent', 'granted'].join('_');
     const hasConsent = await AsyncStorage.getItem(consentKey);
     if (hasConsent !== 'true') {
       throw new Error('AI consent is required before a Perspective can be generated.');
     }
     try {
-      const aiData = await api.perspectives.generate(noteId, intensity, scope, { useReceipts });
+      const aiData = await api.perspectives.generate(noteId, {
+        generationMode: contextIntent ? 'FULL_SET' : 'SINGLE_STATE',
+        targetState: contextIntent ? undefined : targetState,
+        contextSnapshotId: contextIntent ? undefined : perspectives[noteId]?.activeContextSnapshotId,
+        intensity,
+        selectedNoteIds: contextIntent?.selectedNoteIds,
+        excludedReceiptIds: contextIntent?.excludedReceiptIds,
+        requestedPersonIds: contextIntent?.requestedPersonIds,
+      });
       const alignedP = aiData.perspectives.find((p: any) => p.perspectiveType === 'aligned');
+      const objectiveP = aiData.perspectives.find((p: any) => p.perspectiveType === 'objective');
       const unfilteredP = aiData.perspectives.find((p: any) => p.perspectiveType === 'unfiltered');
+      const existing = perspectives[noteId];
       const formatPerspectives = {
-        aligned: alignedP?.responseText || '',
-        objective: aiData.perspectives.find((p: any) => p.perspectiveType === 'objective')?.responseText || '',
-        unfiltered: unfilteredP?.responseText || '',
-        intensity: unfilteredP?.intensity || intensity,
-        scope: alignedP?.contextScope || scope || 'single_note',
+        aligned: alignedP?.responseText ?? existing?.aligned ?? '',
+        objective: objectiveP?.responseText ?? existing?.objective ?? '',
+        unfiltered: unfilteredP?.responseText ?? existing?.unfiltered ?? '',
+        intensity: unfilteredP?.intensity ?? existing?.intensity ?? intensity,
+        scope: alignedP?.contextScope ?? existing?.scope ?? scope ?? 'single_note',
+        activeContextSnapshotId: aiData.contextSnapshotId ?? existing?.activeContextSnapshotId,
+        activeGenerationSetId: aiData.generationSetId ?? existing?.activeGenerationSetId,
       };
 
       setPerspectives(prev => {

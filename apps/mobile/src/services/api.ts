@@ -14,7 +14,7 @@ export interface SearchMatch {
   noteId: string | null;
   boxId: string;
   boxName: string;
-  matchType: 'note_body' | 'add_more' | 'ocr_text' | 'box_title';
+  matchType: 'note_body' | 'add_more' | 'ocr_text' | 'person' | 'box_title';
   snippet: string;
   createdAt: string;
 }
@@ -27,6 +27,8 @@ export interface SearchResponse {
   limit: number;
   totalPages: number;
   results: SearchMatch[];
+  normalizationVersion: 'search-v1';
+  allResultNoteIds?: string[];
 }
 
 export interface PatternMatch {
@@ -438,14 +440,25 @@ export const api = {
       apiFetch(`/v1/receipts/${encodeURIComponent(receiptId)}/ocr`, { method: 'POST' }),
     deleteOcr: (receiptId: string): Promise<{ success: true }> =>
       apiFetch(`/v1/receipts/${encodeURIComponent(receiptId)}/ocr`, { method: 'DELETE' }),
+    getAiAuthorization: (receiptId: string): Promise<{ receiptId: string; extractionRevisionId: string | null; authorized: boolean }> =>
+      apiFetch(`/v1/receipts/${encodeURIComponent(receiptId)}/ai-authorization`),
+    authorizeForAi: (receiptId: string): Promise<{ receiptId: string; extractionRevisionId: string; authorized: true }> =>
+      apiFetch(`/v1/receipts/${encodeURIComponent(receiptId)}/ai-authorization`, { method: 'POST' }),
+    revokeAiAuthorization: (receiptId: string): Promise<{ receiptId: string; authorized: false }> =>
+      apiFetch(`/v1/receipts/${encodeURIComponent(receiptId)}/ai-authorization`, { method: 'DELETE' }),
   },
 
   search: {
-    query: (query: string, options: { boxId?: string; page?: number; limit?: number } = {}): Promise<SearchResponse> => {
+    query: (query: string, options: { boxId?: string; page?: number; limit?: number; sort?: 'relevance' | 'newest' | 'oldest'; dateFrom?: string; dateTo?: string; entityType?: 'note'; resolveAll?: boolean } = {}): Promise<SearchResponse> => {
       const params = new URLSearchParams({ q: query });
       if (options.boxId) params.set('boxId', options.boxId);
       if (options.page) params.set('page', String(options.page));
       if (options.limit) params.set('limit', String(options.limit));
+      if (options.sort) params.set('sort', options.sort);
+      if (options.dateFrom) params.set('dateFrom', options.dateFrom);
+      if (options.dateTo) params.set('dateTo', options.dateTo);
+      if (options.entityType) params.set('entityType', options.entityType);
+      if (options.resolveAll) params.set('resolveAll', 'true');
       return apiFetch(`/v1/search?${params.toString()}`);
     },
   },
@@ -463,15 +476,19 @@ export const api = {
   },
 
   perspectives: {
-    generate: (
-      noteId: string,
-      intensity?: string,
-      scope?: string,
-      options: { useReceipts?: boolean } = {},
-    ) =>
-      apiFetch(`/v1/notes/${noteId}/perspectives`, {
+    generate: (noteId: string, request: {
+      generationMode: 'FULL_SET' | 'SINGLE_STATE';
+      targetState?: 'aligned' | 'objective' | 'unfiltered';
+      contextSnapshotId?: string;
+      selectedNoteIds?: string[];
+      excludedReceiptIds?: string[];
+      requestedBoxIds?: string[];
+      requestedPersonIds?: string[];
+      intensity?: string;
+    }) => apiFetch(`/v1/notes/${noteId}/perspectives`, {
         method: 'POST',
-        body: JSON.stringify({ intensity, scope, useReceipts: options.useReceipts === true })
+        headers: { 'Idempotency-Key': `perspective_${Date.now()}_${Math.random().toString(36).slice(2)}` },
+        body: JSON.stringify(request),
       }),
     get: (noteId: string) => apiFetch(`/v1/notes/${noteId}/perspectives`),
   },

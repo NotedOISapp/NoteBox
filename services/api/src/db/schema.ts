@@ -22,6 +22,13 @@ export const aiModeEnum = pgEnum('ai_mode', ['server_side', 'third_party_api']);
 export const aiJobStatusEnum = pgEnum('ai_job_status', ['pending', 'processing', 'completed', 'failed', 'purged']);
 export const aiExclusionScopeEnum = pgEnum('ai_exclusion_scope', ['all']);
 export const aiExclusionReasonEnum = pgEnum('ai_exclusion_reason', ['opt_out', 'sensitive']);
+export const perspectiveGenerationModeEnum = pgEnum('perspective_generation_mode', ['FULL_SET', 'SINGLE_STATE']);
+export const perspectiveGenerationStatusEnum = pgEnum('perspective_generation_status', ['pending', 'generating', 'completed', 'failed']);
+export const perspectiveSnapshotStatusEnum = pgEnum('perspective_snapshot_status', ['sealed', 'deleted']);
+export const perspectiveReceiptStateEnum = pgEnum('perspective_receipt_state', ['eligible_included', 'eligible_excluded', 'unresolved_authorization', 'unresolved_processing', 'blocked_security', 'invalid_or_orphaned']);
+export const perspectiveReservationStatusEnum = pgEnum('perspective_reservation_status', ['reserved', 'consumed', 'released']);
+export const perspectiveProvenanceStatusEnum = pgEnum('perspective_provenance_status', ['revision_proven', 'legacy_unproven']);
+export const perspectiveInitialUsageStatusEnum = pgEnum('perspective_initial_usage_status', ['unused', 'used_legacy', 'ambiguous', 'revision_proven']);
 
 export const personStatusEnum = pgEnum('person_status', ['active', 'archived', 'deleted']);
 export const aliasTypeEnum = pgEnum('alias_type', ['name', 'nickname', 'relationship', 'abbreviation', 'dictation_variant', 'misspelling', 'role_phrase', 'custom']);
@@ -185,6 +192,34 @@ export const ocrTexts = pgTable('ocr_texts', {
   receiptIdUnique: uniqueIndex('ocr_texts_receipt_id_unique').on(t.receiptId),
 }));
 
+export const receiptExtractionRevisions = pgTable('receipt_extraction_revisions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  receiptId: uuid('receipt_id').references(() => receipts.id, { onDelete: 'cascade' }).notNull(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  extractedText: text('extracted_text').notNull(), // encrypted immutable revision
+  contentDigest: text('content_digest').notNull(),
+  strategyVersion: text('strategy_version').notNull(),
+  searchEligible: boolean('search_eligible').default(true).notNull(),
+  deletedAt: timestamp('deleted_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (t) => ({
+  receiptRevisionDigestUnique: uniqueIndex('receipt_extraction_revision_digest_unique').on(t.receiptId, t.contentDigest),
+  userIdIdx: index('receipt_extraction_revisions_user_id_idx').on(t.userId),
+}));
+
+export const receiptAiAuthorizations = pgTable('receipt_ai_authorizations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  receiptId: uuid('receipt_id').references(() => receipts.id, { onDelete: 'cascade' }).notNull(),
+  extractionRevisionId: uuid('extraction_revision_id').references(() => receiptExtractionRevisions.id, { onDelete: 'cascade' }).notNull(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  authorizedAt: timestamp('authorized_at').defaultNow().notNull(),
+  revokedAt: timestamp('revoked_at'),
+  policyVersion: text('policy_version').notNull(),
+}, (t) => ({
+  receiptRevisionAuthorizationUnique: uniqueIndex('receipt_ai_authorization_revision_unique').on(t.receiptId, t.extractionRevisionId),
+  userIdIdx: index('receipt_ai_authorizations_user_id_idx').on(t.userId),
+}));
+
 export const receiptProcessingJobs = pgTable('receipt_processing_jobs', {
   id: uuid('id').primaryKey().defaultRandom(),
   receiptId: uuid('receipt_id').references(() => receipts.id, { onDelete: 'cascade' }).notNull(),
@@ -214,6 +249,117 @@ export const receiptProcessingJobs = pgTable('receipt_processing_jobs', {
   userIdIdx: index('receipt_processing_jobs_user_id_idx').on(t.userId),
 }));
 
+export const perspectiveGenerationProfiles = pgTable('perspective_generation_profiles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  provider: text('provider').notNull(),
+  model: text('model').notNull(),
+  generationMode: perspectiveGenerationModeEnum('generation_mode').notNull(),
+  promptVersion: text('prompt_version').notNull(),
+  schemaVersion: text('schema_version').notNull(),
+  tokenizerVersion: text('tokenizer_version').notNull(),
+  selectedContextBudget: integer('selected_context_budget').notNull(),
+  searchNormalizationVersion: text('search_normalization_version'),
+  safetyProfileVersion: text('safety_profile_version').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (t) => ({ userIdIdx: index('perspective_generation_profiles_user_id_idx').on(t.userId) }));
+
+export const perspectiveContextSnapshots = pgTable('perspective_context_snapshots', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  baseNoteId: uuid('base_note_id').references(() => notes.id, { onDelete: 'cascade' }).notNull(),
+  status: perspectiveSnapshotStatusEnum('status').default('sealed').notNull(),
+  contextVersion: text('context_version').notNull(),
+  provenance: jsonb('provenance').default({}).notNull(),
+  contextPayloadDigest: text('context_payload_digest').notNull(),
+  sealedAt: timestamp('sealed_at').defaultNow().notNull(),
+}, (t) => ({ userNoteIdx: index('perspective_context_snapshots_user_note_idx').on(t.userId, t.baseNoteId) }));
+
+export const perspectiveContextNotes = pgTable('perspective_context_notes', {
+  snapshotId: uuid('snapshot_id').references(() => perspectiveContextSnapshots.id, { onDelete: 'cascade' }).notNull(),
+  noteId: uuid('note_id').references(() => notes.id, { onDelete: 'cascade' }).notNull(),
+  noteVersionId: uuid('note_version_id').references(() => noteVersions.id, { onDelete: 'restrict' }).notNull(),
+  boxId: uuid('box_id').references(() => boxes.id, { onDelete: 'restrict' }).notNull(),
+  isBaseNote: boolean('is_base_note').default(false).notNull(),
+}, (t) => ({ pk: primaryKey({ columns: [t.snapshotId, t.noteId] }) }));
+
+export const perspectiveContextAddMores = pgTable('perspective_context_add_mores', {
+  snapshotId: uuid('snapshot_id').references(() => perspectiveContextSnapshots.id, { onDelete: 'cascade' }).notNull(),
+  addMoreId: uuid('add_more_id').references(() => addMores.id, { onDelete: 'restrict' }).notNull(),
+  noteId: uuid('note_id').references(() => notes.id, { onDelete: 'restrict' }).notNull(),
+}, (t) => ({ pk: primaryKey({ columns: [t.snapshotId, t.addMoreId] }) }));
+
+export const perspectiveContextReceipts = pgTable('perspective_context_receipts', {
+  snapshotId: uuid('snapshot_id').references(() => perspectiveContextSnapshots.id, { onDelete: 'cascade' }).notNull(),
+  receiptId: uuid('receipt_id').references(() => receipts.id, { onDelete: 'cascade' }).notNull(),
+  parentNoteId: uuid('parent_note_id').references(() => notes.id, { onDelete: 'restrict' }).notNull(),
+  extractionRevisionId: uuid('extraction_revision_id').references(() => receiptExtractionRevisions.id, { onDelete: 'cascade' }),
+  state: perspectiveReceiptStateEnum('state').notNull(),
+  included: boolean('included').default(false).notNull(),
+}, (t) => ({ pk: primaryKey({ columns: [t.snapshotId, t.receiptId] }) }));
+
+export const perspectiveGenerationSets = pgTable('perspective_generation_sets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  baseNoteId: uuid('base_note_id').references(() => notes.id, { onDelete: 'cascade' }).notNull(),
+  contextSnapshotId: uuid('context_snapshot_id').references(() => perspectiveContextSnapshots.id, { onDelete: 'cascade' }).notNull(),
+  generationProfileId: uuid('generation_profile_id').references(() => perspectiveGenerationProfiles.id, { onDelete: 'restrict' }).notNull(),
+  mode: perspectiveGenerationModeEnum('mode').notNull(),
+  targetState: perspectiveTypeEnum('target_state'),
+  status: perspectiveGenerationStatusEnum('status').default('pending').notNull(),
+  idempotencyKeyHash: text('idempotency_key_hash').notNull(),
+  requestHash: text('request_hash').notNull(),
+  selectedContextTokenCount: integer('selected_context_token_count').notNull(),
+  providerInputDigest: text('provider_input_digest'),
+  providerAttemptKey: text('provider_attempt_key'),
+  attemptId: uuid('attempt_id'),
+  pendingExpiresAt: timestamp('pending_expires_at').notNull(),
+  generatingStartedAt: timestamp('generating_started_at'),
+  leaseExpiresAt: timestamp('lease_expires_at'),
+  lastHeartbeatAt: timestamp('last_heartbeat_at'),
+  recoveryAttemptId: uuid('recovery_attempt_id'),
+  failureCode: text('failure_code'),
+  failureStage: text('failure_stage'),
+  completedAt: timestamp('completed_at'),
+  failedAt: timestamp('failed_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (t) => ({
+  idempotencyUnique: uniqueIndex('perspective_generation_idempotency_unique').on(t.userId, t.idempotencyKeyHash),
+  noteStatusIdx: index('perspective_generation_note_status_idx').on(t.userId, t.baseNoteId, t.status),
+}));
+
+export const notePerspectiveStates = pgTable('note_perspective_states', {
+  noteId: uuid('note_id').primaryKey().references(() => notes.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  activeGenerationSetId: uuid('active_generation_set_id').references(() => perspectiveGenerationSets.id, { onDelete: 'set null' }),
+  activeContextSnapshotId: uuid('active_context_snapshot_id').references(() => perspectiveContextSnapshots.id, { onDelete: 'set null' }),
+  initialUsageStatus: perspectiveInitialUsageStatusEnum('initial_usage_status').default('unused').notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (t) => ({ userIdIdx: index('note_perspective_states_user_id_idx').on(t.userId) }));
+
+export const perspectiveUsageLedger = pgTable('perspective_usage_ledger', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  generationSetId: uuid('generation_set_id').references(() => perspectiveGenerationSets.id, { onDelete: 'cascade' }).notNull(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  noteId: uuid('note_id').references(() => notes.id, { onDelete: 'cascade' }).notNull(),
+  reservationStatus: perspectiveReservationStatusEnum('reservation_status').default('reserved').notNull(),
+  units: integer('units').notNull(),
+  plan: entitlementPlanEnum('plan').notNull(),
+  reservedAt: timestamp('reserved_at').defaultNow().notNull(),
+  consumedAt: timestamp('consumed_at'),
+  releasedAt: timestamp('released_at'),
+}, (t) => ({ generationUnique: uniqueIndex('perspective_usage_generation_unique').on(t.generationSetId), userNoteIdx: index('perspective_usage_user_note_idx').on(t.userId, t.noteId) }));
+
+export const perspectiveMigrationAudits = pgTable('perspective_migration_audits', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  noteId: uuid('note_id').references(() => notes.id, { onDelete: 'cascade' }).notNull(),
+  classification: perspectiveInitialUsageStatusEnum('classification').notNull(),
+  legacyRowCount: integer('legacy_row_count').notNull(),
+  reasonCode: text('reason_code').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (t) => ({ noteUnique: uniqueIndex('perspective_migration_audits_note_unique').on(t.noteId) }));
+
 export const aiResponses = pgTable('ai_responses', {
   id: uuid('id').primaryKey().defaultRandom(),
   noteId: uuid('note_id').references(() => notes.id, { onDelete: 'cascade' }).notNull(),
@@ -223,13 +369,17 @@ export const aiResponses = pgTable('ai_responses', {
   modelProvider: text('model_provider').notNull(),
   modelVersion: text('model_version').notNull(),
   lineageId: uuid('lineage_id').notNull(),
+  generationSetId: uuid('generation_set_id').references(() => perspectiveGenerationSets.id, { onDelete: 'cascade' }),
+  contextSnapshotId: uuid('context_snapshot_id').references(() => perspectiveContextSnapshots.id, { onDelete: 'cascade' }),
+  generationProfileId: uuid('generation_profile_id').references(() => perspectiveGenerationProfiles.id, { onDelete: 'restrict' }),
+  provenanceStatus: perspectiveProvenanceStatusEnum('provenance_status').default('legacy_unproven').notNull(),
   versionNum: integer('version_num').default(1).notNull(),
   isCurrent: boolean('is_current').default(true).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (t) => ({
-  currentPerspectiveUnique: uniqueIndex('ai_responses_current_perspective_unique')
-    .on(t.userId, t.noteId, t.perspectiveType)
-    .where(sql`is_current = true`),
+  currentPerspectiveUnique: uniqueIndex('ai_responses_current_snapshot_perspective_unique')
+    .on(t.userId, t.contextSnapshotId, t.perspectiveType)
+    .where(sql`is_current = true and context_snapshot_id is not null`),
   noteTypeVersionUnique: uniqueIndex('ai_responses_note_type_version_unique')
     .on(t.userId, t.noteId, t.perspectiveType, t.versionNum),
 }));

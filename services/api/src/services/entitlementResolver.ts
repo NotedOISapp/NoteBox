@@ -35,6 +35,7 @@ export interface EffectiveEntitlement {
     patterns: boolean;
     export: boolean;
     allPerspectiveControls: boolean;
+    advancedPerspectiveContext: boolean;
   };
 }
 
@@ -45,6 +46,7 @@ export const PRO_CAPABILITIES = {
   patterns: true,
   export: true,
   allPerspectiveControls: true,
+  advancedPerspectiveContext: true,
 };
 
 export const FREE_CAPABILITIES = {
@@ -54,6 +56,7 @@ export const FREE_CAPABILITIES = {
   patterns: false,
   export: false,
   allPerspectiveControls: false,
+  advancedPerspectiveContext: false,
 };
 
 function laterIso(...values: Array<Date | string | null | undefined>): string | null {

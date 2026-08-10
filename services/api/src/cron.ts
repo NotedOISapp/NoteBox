@@ -37,6 +37,17 @@ import {
   reviewOutreachStates,
   uploadReservations,
   idempotencyRecords,
+  notePerspectiveStates,
+  perspectiveContextSnapshots,
+  perspectiveContextNotes,
+  perspectiveContextAddMores,
+  perspectiveContextReceipts,
+  perspectiveGenerationProfiles,
+  perspectiveGenerationSets,
+  perspectiveUsageLedger,
+  perspectiveMigrationAudits,
+  receiptExtractionRevisions,
+  receiptAiAuthorizations,
 } from './db/schema.js';
 import { and, or, eq, lt, gt, sql } from 'drizzle-orm';
 import { getStorage } from './compliance/storage.js';
@@ -45,6 +56,7 @@ import { PassThrough } from 'stream';
 import { decrypt } from './utils/crypto.js';
 import { logInfo, logWarn, logError } from './utils/logger.js';
 import { processPendingReceiptJobs } from './services/receiptProcessingWorker.js';
+import { recoverStalePerspectiveGenerations } from './services/perspectiveGenerationRecovery.js';
 import { assertReceiptObjectsExportable } from './services/receiptExportIntegrity.js';
 
 /**
@@ -52,39 +64,56 @@ import { assertReceiptObjectsExportable } from './services/receiptExportIntegrit
  */
 async function seedDefaultRetentionPolicies() {
   try {
-    const existing = await db.select().from(retentionPolicies).limit(1);
-    if (existing.length === 0) {
-      logInfo('[Cron] Seeding default compliance retention policies...');
-      await db.insert(retentionPolicies).values([
+    const existing = await db.select().from(retentionPolicies);
+    const defaults = [
         {
           name: 'User Account Policy',
           dataCategory: 'users',
           retentionDays: 730, // 24 months
-          deletionMode: 'soft',
+          deletionMode: 'soft' as const,
           legalBasis: 'Contractual Necessity'
         },
         {
           name: 'Notes & Content Policy',
           dataCategory: 'notes',
           retentionDays: 730, // 24 months
-          deletionMode: 'soft',
+          deletionMode: 'soft' as const,
           legalBasis: 'Contractual Necessity'
         },
         {
           name: 'AI Processing Cache Policy',
           dataCategory: 'ai_responses',
           retentionDays: 30, // 30 days cache
-          deletionMode: 'hard',
+          deletionMode: 'hard' as const,
           legalBasis: 'Consent'
         },
         {
           name: 'Media & Receipts Policy',
           dataCategory: 'receipts',
           retentionDays: 730, // 24 months
-          deletionMode: 'hard',
+          deletionMode: 'hard' as const,
           legalBasis: 'Contractual Necessity'
+        },
+        {
+          name: 'Perspective Context Policy',
+          dataCategory: 'perspective_context',
+          retentionDays: 730,
+          deletionMode: 'hard' as const,
+          legalBasis: 'Consent'
+        },
+        {
+          name: 'Receipt Extraction and AI Authorization Policy',
+          dataCategory: 'receipt_extraction_revisions',
+          retentionDays: 730,
+          deletionMode: 'hard' as const,
+          legalBasis: 'Consent'
         }
-      ]);
+      ];
+    const existingNames = new Set(existing.map((policy) => policy.name));
+    const missing = defaults.filter((policy) => !existingNames.has(policy.name));
+    if (missing.length > 0) {
+      logInfo('[Cron] Seeding missing compliance retention policies...');
+      await db.insert(retentionPolicies).values(missing);
       logInfo('[Cron] Seeding completed.');
     }
   } catch (error) {
@@ -169,6 +198,17 @@ export async function processPendingExports() {
       let userOcrTexts: any[] = [];
       let userAiResponses: any[] = [];
       let userRegenUsage: any[] = [];
+      let userPerspectiveStates: any[] = [];
+      let userPerspectiveSnapshots: any[] = [];
+      let userPerspectiveContextNotes: any[] = [];
+      let userPerspectiveContextAddMores: any[] = [];
+      let userPerspectiveContextReceipts: any[] = [];
+      let userPerspectiveProfiles: any[] = [];
+      let userPerspectiveGenerationSets: any[] = [];
+      let userPerspectiveUsage: any[] = [];
+      let userPerspectiveMigrationAudits: any[] = [];
+      let userExtractionRevisions: any[] = [];
+      let userReceiptAiAuthorizations: any[] = [];
 
       if (noteIds.length > 0) {
         userNoteVersions = await db.select().from(noteVersions).where(sql`${noteVersions.noteId} IN ${noteIds}`);
@@ -177,6 +217,18 @@ export async function processPendingExports() {
         userReceipts = await db.select().from(receipts).where(sql`${receipts.noteId} IN ${noteIds}`);
         userAiResponses = await db.select().from(aiResponses).where(sql`${aiResponses.noteId} IN ${noteIds}`);
         userRegenUsage = await db.select().from(regenUsage).where(sql`${regenUsage.noteId} IN ${noteIds}`);
+        userPerspectiveStates = await db.select().from(notePerspectiveStates).where(eq(notePerspectiveStates.userId, userId));
+        userPerspectiveSnapshots = await db.select().from(perspectiveContextSnapshots).where(eq(perspectiveContextSnapshots.userId, userId));
+        userPerspectiveProfiles = await db.select().from(perspectiveGenerationProfiles).where(eq(perspectiveGenerationProfiles.userId, userId));
+        userPerspectiveGenerationSets = await db.select().from(perspectiveGenerationSets).where(eq(perspectiveGenerationSets.userId, userId));
+        userPerspectiveUsage = await db.select().from(perspectiveUsageLedger).where(eq(perspectiveUsageLedger.userId, userId));
+        userPerspectiveMigrationAudits = await db.select().from(perspectiveMigrationAudits).where(eq(perspectiveMigrationAudits.userId, userId));
+        const snapshotIds = userPerspectiveSnapshots.map((snapshot) => snapshot.id);
+        if (snapshotIds.length > 0) {
+          userPerspectiveContextNotes = await db.select().from(perspectiveContextNotes).where(sql`${perspectiveContextNotes.snapshotId} IN ${snapshotIds}`);
+          userPerspectiveContextAddMores = await db.select().from(perspectiveContextAddMores).where(sql`${perspectiveContextAddMores.snapshotId} IN ${snapshotIds}`);
+          userPerspectiveContextReceipts = await db.select().from(perspectiveContextReceipts).where(sql`${perspectiveContextReceipts.snapshotId} IN ${snapshotIds}`);
+        }
 
         const decryptedNoteVersions = userNoteVersions.map(v => ({ ...v, body: decrypt(v.body) }));
         userNoteVersions = decryptedNoteVersions;
@@ -192,6 +244,9 @@ export async function processPendingExports() {
           userOcrTexts = await db.select().from(ocrTexts).where(sql`${ocrTexts.receiptId} IN ${receiptIds}`);
           const decryptedOcrTexts = userOcrTexts.map(o => ({ ...o, extractedText: decrypt(o.extractedText) }));
           userOcrTexts = decryptedOcrTexts;
+          userExtractionRevisions = await db.select().from(receiptExtractionRevisions).where(and(eq(receiptExtractionRevisions.userId, userId), sql`${receiptExtractionRevisions.receiptId} IN ${receiptIds}`));
+          userExtractionRevisions = userExtractionRevisions.map((revision) => ({ ...revision, extractedText: decrypt(revision.extractedText) }));
+          userReceiptAiAuthorizations = await db.select().from(receiptAiAuthorizations).where(eq(receiptAiAuthorizations.userId, userId));
         }
       }
 
@@ -241,6 +296,17 @@ export async function processPendingExports() {
           'data/dsar_requests.json',
           'data/receipts.json',
           'data/ocr_texts.json',
+          'data/receipt_extraction_revisions.json',
+          'data/receipt_ai_authorizations.json',
+          'data/perspective_state.json',
+          'data/perspective_context_snapshots.json',
+          'data/perspective_context_notes.json',
+          'data/perspective_context_add_mores.json',
+          'data/perspective_context_receipts.json',
+          'data/perspective_generation_profiles.json',
+          'data/perspective_generation_sets.json',
+          'data/perspective_usage_ledger.json',
+          'data/perspective_migration_audits.json',
           'data/privacy_audit_logs.json',
           'data/data_processing_logs.json',
           'data/retention_deletion_audits.json'
@@ -264,6 +330,17 @@ export async function processPendingExports() {
       archive.append(JSON.stringify(userDsarRequests, null, 2), { name: 'data/dsar_requests.json' });
       archive.append(JSON.stringify(userReceipts, null, 2), { name: 'data/receipts.json' });
       archive.append(JSON.stringify(userOcrTexts, null, 2), { name: 'data/ocr_texts.json' });
+      archive.append(JSON.stringify(userExtractionRevisions, null, 2), { name: 'data/receipt_extraction_revisions.json' });
+      archive.append(JSON.stringify(userReceiptAiAuthorizations, null, 2), { name: 'data/receipt_ai_authorizations.json' });
+      archive.append(JSON.stringify(userPerspectiveStates, null, 2), { name: 'data/perspective_state.json' });
+      archive.append(JSON.stringify(userPerspectiveSnapshots, null, 2), { name: 'data/perspective_context_snapshots.json' });
+      archive.append(JSON.stringify(userPerspectiveContextNotes, null, 2), { name: 'data/perspective_context_notes.json' });
+      archive.append(JSON.stringify(userPerspectiveContextAddMores, null, 2), { name: 'data/perspective_context_add_mores.json' });
+      archive.append(JSON.stringify(userPerspectiveContextReceipts, null, 2), { name: 'data/perspective_context_receipts.json' });
+      archive.append(JSON.stringify(userPerspectiveProfiles, null, 2), { name: 'data/perspective_generation_profiles.json' });
+      archive.append(JSON.stringify(userPerspectiveGenerationSets, null, 2), { name: 'data/perspective_generation_sets.json' });
+      archive.append(JSON.stringify(userPerspectiveUsage, null, 2), { name: 'data/perspective_usage_ledger.json' });
+      archive.append(JSON.stringify(userPerspectiveMigrationAudits, null, 2), { name: 'data/perspective_migration_audits.json' });
       archive.append(JSON.stringify(userLogs, null, 2), { name: 'data/privacy_audit_logs.json' });
       archive.append(JSON.stringify(userProcLogs, null, 2), { name: 'data/data_processing_logs.json' });
       archive.append(JSON.stringify(userRetAudits, null, 2), { name: 'data/retention_deletion_audits.json' });
@@ -465,7 +542,26 @@ export async function processDeletionJobs() {
         await tx.delete(reviewOutreachStates).where(eq(reviewOutreachStates.userId, userId));
         await tx.delete(uploadReservations).where(eq(uploadReservations.userId, userId));
 
-        // Delete OCR texts first due to foreign keys
+        // Hard-delete the complete Perspective Context graph. No snapshot,
+        // output, extraction content, or authorization may outlive the user.
+        const snapshotIds = await tx.select({ id: perspectiveContextSnapshots.id }).from(perspectiveContextSnapshots).where(eq(perspectiveContextSnapshots.userId, userId));
+        const snapshotIdValues = snapshotIds.map((snapshot) => snapshot.id);
+        await tx.delete(notePerspectiveStates).where(eq(notePerspectiveStates.userId, userId));
+        await tx.delete(aiResponses).where(eq(aiResponses.userId, userId));
+        await tx.delete(perspectiveUsageLedger).where(eq(perspectiveUsageLedger.userId, userId));
+        if (snapshotIdValues.length > 0) {
+          await tx.delete(perspectiveContextReceipts).where(sql`${perspectiveContextReceipts.snapshotId} IN ${snapshotIdValues}`);
+          await tx.delete(perspectiveContextAddMores).where(sql`${perspectiveContextAddMores.snapshotId} IN ${snapshotIdValues}`);
+          await tx.delete(perspectiveContextNotes).where(sql`${perspectiveContextNotes.snapshotId} IN ${snapshotIdValues}`);
+        }
+        await tx.delete(perspectiveGenerationSets).where(eq(perspectiveGenerationSets.userId, userId));
+        await tx.delete(perspectiveContextSnapshots).where(eq(perspectiveContextSnapshots.userId, userId));
+        await tx.delete(perspectiveGenerationProfiles).where(eq(perspectiveGenerationProfiles.userId, userId));
+        await tx.delete(perspectiveMigrationAudits).where(eq(perspectiveMigrationAudits.userId, userId));
+        await tx.delete(receiptAiAuthorizations).where(eq(receiptAiAuthorizations.userId, userId));
+        await tx.delete(receiptExtractionRevisions).where(eq(receiptExtractionRevisions.userId, userId));
+
+        // Delete current OCR compatibility rows after immutable revisions.
         await tx.delete(ocrTexts).where(
           sql`${ocrTexts.receiptId} IN (
             SELECT id FROM ${receipts} WHERE ${receipts.noteId} IN (
@@ -474,10 +570,7 @@ export async function processDeletionJobs() {
           )`
         );
 
-        // Delete AI responses and processing/training exclusions
-        await tx.delete(aiResponses).where(
-          sql`${aiResponses.noteId} IN (SELECT id FROM ${notes} WHERE ${notes.userId} = ${userId})`
-        );
+        // Delete remaining AI processing/training records.
         await tx.delete(aiTrainingExclusions).where(eq(aiTrainingExclusions.userId, userId));
         await tx.delete(aiProcessingJobs).where(eq(aiProcessingJobs.userId, userId));
         await tx.delete(dismissedPatterns).where(eq(dismissedPatterns.userId, userId));
@@ -557,6 +650,7 @@ export function startRetentionCron() {
   cron.schedule('*/1 * * * *', async () => {
     try {
       await processPendingReceiptJobs();
+      await recoverStalePerspectiveGenerations();
       await processPendingExports();
       await processDeletionJobs();
     } catch (error) {

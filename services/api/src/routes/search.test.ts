@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import { app } from '../index.js';
 import { db } from '../db/index.js';
-import { ocrTexts, receipts } from '../db/schema.js';
+import { receiptExtractionRevisions, receipts } from '../db/schema.js';
 import { encrypt } from '../utils/crypto.js';
 
 describe('Search Route Tests', () => {
@@ -83,9 +83,13 @@ describe('Search Route Tests', () => {
       sizeBytes: 128n,
       scanStatus: 'clean',
     }).returning();
-    await db.insert(ocrTexts).values({
+    await db.insert(receiptExtractionRevisions).values({
       receiptId: receipt.id,
+      userId,
       extractedText: encrypt('Invoice number ZX-4421'),
+      contentDigest: 'b'.repeat(64),
+      strategyVersion: 'test-ocr-v1',
+      searchEligible: true,
     });
 
     const res = await request(app)
@@ -97,5 +101,23 @@ describe('Search Route Tests', () => {
       noteId,
       matchType: 'ocr_text',
     }));
+  });
+
+  it('uses exact phrase ranking and rejects internal substring collisions', async () => {
+    const phrase = await request(app).post('/v1/notes').set('Authorization', `Bearer ${token}`).send({ boxId, body: 'Then she took a cab home without telling anyone.' });
+    await request(app).post('/v1/notes').set('Authorization', `Bearer ${token}`).send({ boxId, body: 'She took the long way and called a cab before going home.' });
+    const substring = await request(app).post('/v1/notes').set('Authorization', `Bearer ${token}`).send({ boxId, body: 'The cabana was empty.' });
+    const res = await request(app).get(`/v1/search?q=${encodeURIComponent('took a cab home')}&boxId=${boxId}&entityType=note`).set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.normalizationVersion).toBe('search-v1');
+    expect(res.body.results[0].noteId).toBe(phrase.body.id);
+    const cab = await request(app).get(`/v1/search?q=cab&boxId=${boxId}&entityType=note`).set('Authorization', `Bearer ${token}`);
+    expect(cab.body.results.map((item: any) => item.noteId)).not.toContain(substring.body.id);
+  });
+
+  it('does not promote every Note when only its parent Box title matches', async () => {
+    const res = await request(app).get(`/v1/search?q=searchable&boxId=${boxId}&entityType=note`).set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.results).toEqual([]);
   });
 });

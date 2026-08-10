@@ -4477,5 +4477,43 @@ export const PRIVACY_INVENTORY: InventoryEntry[] = [
     exportClassification: 'exclude',
     deletionClassification: 'hard',
     legalBasisReviewStatus: 'approved'
+  },
+
+  // --- PERSPECTIVE CONTEXT V1 ---
+  {
+    entity: 'notePerspectiveStates', fieldOrPrefix: '*', personalDataCategory: 'perspective_lineage', purpose: 'active_perspective_resolution', source: 'system_state', storageLocation: 'postgres', retentionClassification: 'active_session_lifetime', exportClassification: 'include', deletionClassification: 'hard', legalBasisReviewStatus: 'approved'
+  },
+  {
+    entity: 'perspectiveContextSnapshots', fieldOrPrefix: '*', personalDataCategory: 'private_context_provenance', purpose: 'revision_proven_ai_context', source: 'system_derived', storageLocation: 'postgres', retentionClassification: 'active_session_lifetime', exportClassification: 'include', deletionClassification: 'hard', legalBasisReviewStatus: 'approved'
+  },
+  {
+    entity: 'perspectiveContextNotes', fieldOrPrefix: '*', personalDataCategory: 'private_context_membership', purpose: 'revision_proven_ai_context', source: 'system_derived', storageLocation: 'postgres', retentionClassification: 'active_session_lifetime', exportClassification: 'include', deletionClassification: 'hard', legalBasisReviewStatus: 'approved'
+  },
+  {
+    entity: 'perspectiveContextAddMores', fieldOrPrefix: '*', personalDataCategory: 'private_context_membership', purpose: 'revision_proven_ai_context', source: 'system_derived', storageLocation: 'postgres', retentionClassification: 'active_session_lifetime', exportClassification: 'include', deletionClassification: 'hard', legalBasisReviewStatus: 'approved'
+  },
+  {
+    entity: 'perspectiveContextReceipts', fieldOrPrefix: '*', personalDataCategory: 'private_receipt_context_membership', purpose: 'revision_proven_ai_context', source: 'system_derived', storageLocation: 'postgres', retentionClassification: 'active_session_lifetime', exportClassification: 'include', deletionClassification: 'hard', legalBasisReviewStatus: 'approved'
+  },
+  {
+    entity: 'perspectiveGenerationSets', fieldOrPrefix: '*', personalDataCategory: 'ai_generation_metadata', purpose: 'atomic_generation_lifecycle', source: 'system_state', storageLocation: 'postgres', retentionClassification: 'active_session_lifetime', exportClassification: 'include', deletionClassification: 'hard', legalBasisReviewStatus: 'approved'
+  },
+  {
+    entity: 'perspectiveGenerationProfiles', fieldOrPrefix: '*', personalDataCategory: 'ai_generation_profile', purpose: 'reproducible_ai_generation', source: 'system_generated', storageLocation: 'postgres', retentionClassification: 'active_session_lifetime', exportClassification: 'include', deletionClassification: 'hard', legalBasisReviewStatus: 'approved'
+  },
+  {
+    entity: 'perspectiveResponseVersions', fieldOrPrefix: '*', personalDataCategory: 'ai_output', purpose: 'versioned_perspective_response', source: 'third_party_processor', storageLocation: 'postgres_encrypted', retentionClassification: 'active_session_lifetime', exportClassification: 'include', deletionClassification: 'hard', processor: 'configured_ai_provider', legalBasisReviewStatus: 'approved'
+  },
+  {
+    entity: 'perspectiveUsageLedger', fieldOrPrefix: '*', personalDataCategory: 'product_usage_metadata', purpose: 'generation_entitlement_accounting', source: 'system_state', storageLocation: 'postgres', retentionClassification: 'active_session_lifetime', exportClassification: 'sanitized', deletionClassification: 'hard', legalBasisReviewStatus: 'approved'
+  },
+  {
+    entity: 'receiptExtractionRevisions', fieldOrPrefix: '*', personalDataCategory: 'receipt_extracted_content', purpose: 'search_and_revision_proven_context', source: 'system_derived', storageLocation: 'postgres_encrypted', retentionClassification: 'active_session_lifetime', exportClassification: 'include', deletionClassification: 'hard', legalBasisReviewStatus: 'approved'
+  },
+  {
+    entity: 'receiptAiAuthorizations', fieldOrPrefix: '*', personalDataCategory: 'ai_processing_authorization', purpose: 'receipt_ai_permission', source: 'user_provided', storageLocation: 'postgres', retentionClassification: 'active_session_lifetime', exportClassification: 'include', deletionClassification: 'hard', legalBasisReviewStatus: 'approved'
+  },
+  {
+    entity: 'perspectiveMigrationAudits', fieldOrPrefix: '*', personalDataCategory: 'sanitized_migration_metadata', purpose: 'legacy_quota_migration', source: 'system_derived', storageLocation: 'postgres', retentionClassification: 'active_session_lifetime', exportClassification: 'sanitized', deletionClassification: 'hard', legalBasisReviewStatus: 'approved'
   }
 ];

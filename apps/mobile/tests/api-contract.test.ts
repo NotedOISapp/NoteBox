@@ -123,17 +123,16 @@ describe('mobile API contract', () => {
     expect((fetchMock.mock.calls[0][1]?.headers as Record<string, string>).Authorization).toBe('Bearer access');
   });
 
-  it('keeps extracted Receipt text out of Perspective requests unless explicitly enabled', async () => {
+  it('sends canonical Perspective intent with a unique idempotency key and no client authorization claim', async () => {
     secureValues.set('access_token', 'access');
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({
       perspectives: [],
     }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
 
-    await api.perspectives.generate('note-1', 'bold', 'single_note');
-    await api.perspectives.generate('note-1', 'bold', 'single_note', { useReceipts: true });
+    await api.perspectives.generate('note-1', { generationMode: 'FULL_SET', selectedNoteIds: ['note-2'], excludedReceiptIds: ['receipt-2'] });
 
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({ useReceipts: false });
-    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toMatchObject({ useReceipts: true });
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ generationMode: 'FULL_SET', selectedNoteIds: ['note-2'], excludedReceiptIds: ['receipt-2'] });
+    expect((fetchMock.mock.calls[0][1]?.headers as Record<string, string>)['Idempotency-Key']).toMatch(/^perspective_/);
   });
 
   it('resumes a confirmed Receipt reservation without uploading the file twice', async () => {

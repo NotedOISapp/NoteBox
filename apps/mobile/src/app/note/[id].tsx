@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Pressable, TextInput, Modal, Alert, Clipboard, Share, View, ScrollView, Platform, Switch } from 'react-native';
+import { StyleSheet, Pressable, TextInput, Modal, Alert, Clipboard, Share, View, ScrollView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -13,11 +13,12 @@ import { PaywallModal } from '@/components/paywall';
 import * as DocumentPicker from 'expo-document-picker';
 import { api, ReceiptOcrResponse, ReceiptRecord } from '@/services/api';
 import { resolveMappedId } from '@/services/offline-queue';
+import { PerspectiveContextBuilder, PerspectiveContextIntent } from '@/features/perspectives/PerspectiveContextBuilder';
 
 export default function NoteDetailScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
-  const { notes, boxes, addMores, perspectives, addMoreToNote, deleteNote, editNote, regeneratePerspectives, queueReceiptUploads, syncWithBackend } = useApp();
+  const { notes, boxes, people, addMores, perspectives, addMoreToNote, deleteNote, editNote, regeneratePerspectives, queueReceiptUploads, syncWithBackend } = useApp();
   const { plan } = useEntitlements();
   const { triggerHaptic } = useHaptics();
 
@@ -39,7 +40,6 @@ export default function NoteDetailScreen() {
   const [receiptStatus, setReceiptStatus] = useState<Record<string, ReceiptOcrResponse>>({});
   const [isLoadingReceipts, setIsLoadingReceipts] = useState(false);
   const [isGeneratingPerspective, setIsGeneratingPerspective] = useState(false);
-  const [useReceiptText, setUseReceiptText] = useState(false);
 
   const noteId = Array.isArray(id) ? id[0] : id;
   const note = notes.find(n => n.id === noteId);
@@ -179,7 +179,7 @@ export default function NoteDetailScreen() {
   const noteAddMores = addMores[note.id] || [];
   const notePerspectives = perspectives[note.id];
 
-  const generatePerspective = async () => {
+  const generatePerspective = async (intent?: PerspectiveContextIntent) => {
     if (isGeneratingPerspective) return;
     setIsGeneratingPerspective(true);
     try {
@@ -187,9 +187,23 @@ export default function NoteDetailScreen() {
         note.id,
         selectedIntensity.toLowerCase() as 'mild' | 'bold' | 'savage',
         undefined,
-        useReceiptText,
+        false,
+        intent,
       );
-      setUseReceiptText(false);
+      triggerHaptic('success');
+    } catch (error: any) {
+      Alert.alert('Perspective not generated', error?.message || 'Please try again.');
+    } finally {
+      setIsGeneratingPerspective(false);
+    }
+  };
+
+  const sayItDifferently = async () => {
+    if (!expandedPerspective || isGeneratingPerspective) return;
+    const targetState = expandedPerspective.toLocaleLowerCase('en-US') as 'aligned' | 'objective' | 'unfiltered';
+    setIsGeneratingPerspective(true);
+    try {
+      await regeneratePerspectives(note.id, selectedIntensity.toLowerCase() as 'mild' | 'bold' | 'savage', undefined, false, undefined, targetState);
       triggerHaptic('success');
     } catch (error: any) {
       Alert.alert('Perspective not generated', error?.message || 'Please try again.');
@@ -403,30 +417,24 @@ export default function NoteDetailScreen() {
 
           {activeTab === 'perspectives' && (
             <View style={styles.tabContentInner}>
-              <View style={styles.receiptConsentRow}>
-                <View style={{ flex: 1 }}>
-                  <ThemedText style={styles.receiptConsentTitle}>Use Receipt text in this response</ThemedText>
-                  <ThemedText style={styles.receiptMeta}>
-                    Off by default. When on, all ready extracted Receipt text attached to this Note is included in this Perspective request.
-                  </ThemedText>
-                </View>
-                <Switch
-                  accessibilityLabel="Use all ready extracted Receipt text in this Perspective response"
-                  value={useReceiptText}
-                  onValueChange={setUseReceiptText}
-                  disabled={isGeneratingPerspective}
-                  trackColor={{ false: '#D8CEC7', true: '#E8B4B8' }}
-                  thumbColor={useReceiptText ? '#B76E79' : '#F6F2EF'}
-                />
-              </View>
+              <PerspectiveContextBuilder
+                baseNote={note}
+                notes={notes}
+                boxes={boxes}
+                people={people}
+                canUseAdvancedContext={plan !== 'free'}
+                generating={isGeneratingPerspective}
+                onAdvancedContextRequired={() => setShowPaywall(true)}
+                onGenerate={(intent) => void generatePerspective(intent)}
+              />
               {!notePerspectives ? (
                 <View style={styles.emptyTabInner}>
                   <ThemedText style={styles.emptyTabText}>No Perspective has been generated for this Note.</ThemedText>
-                  <Pressable disabled={isGeneratingPerspective} onPress={() => void generatePerspective()} style={styles.regenBtn}>
+                  <View style={styles.contextHint}>
                     <ThemedText style={styles.regenBtnText}>
                       {isGeneratingPerspective ? 'Generating…' : 'Generate Perspective'}
                     </ThemedText>
-                  </Pressable>
+                  </View>
                 </View>
               ) : (
               <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 12 }} showsVerticalScrollIndicator={false}>
@@ -623,7 +631,7 @@ export default function NoteDetailScreen() {
             {/* Regen action buttons */}
             <View style={styles.regenButtonsRow}>
               <Pressable
-                onPress={() => void generatePerspective()}
+                onPress={() => void sayItDifferently()}
                 disabled={isGeneratingPerspective}
                 style={styles.regenBtn}
               >
@@ -805,6 +813,9 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#6F6763',
     textAlign: 'center',
+  },
+  contextHint: {
+    alignItems: 'center',
   },
   receiptsInfoText: {
     fontFamily: Platform.OS === 'web' ? 'Playfair Display' : 'PlayfairDisplay-Bold',

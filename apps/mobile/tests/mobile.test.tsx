@@ -77,6 +77,26 @@ describe('mobile repository contracts', () => {
     expect(profile).toContain('}, [exportTicketId]);');
   });
 
+  it('keeps Save Note record-only with zero automatic Perspective calls', () => {
+    const appContext = fs.readFileSync(path.join(sourceRoot, 'context/AppContext.tsx'), 'utf8');
+    const addNoteBlock = appContext.slice(appContext.indexOf('const addNote ='), appContext.indexOf('const queueReceiptUploads'));
+    expect(addNoteBlock).not.toContain('api.perspectives.generate');
+  });
+
+  it('ships the explicit Context Builder instead of legacy broad Scope controls', () => {
+    const builderPath = path.join(sourceRoot, 'features/perspectives/PerspectiveContextBuilder.tsx');
+    expect(fs.existsSync(builderPath)).toBe(true);
+    const builder = fs.readFileSync(builderPath, 'utf8');
+    expect(builder).toContain('Current Note');
+    expect(builder).toContain('Add Box');
+    expect(builder).toContain('Add People');
+    expect(builder).toContain('Search this Box');
+    expect(builder).toContain('Select all');
+    expect(builder).toContain('Select this page');
+    expect(builder).toContain('Generate Perspectives');
+    expect(builder).not.toMatch(/This note only|Include this Box history|Include tagged people across Boxes/);
+  });
+
   it('reports a secured offline Receipt before attempting a best-effort refresh', () => {
     const noteDetail = fs.readFileSync(path.join(sourceRoot, 'app/note/[id].tsx'), 'utf8');
     const successCopy = noteDetail.indexOf("Alert.alert('Receipt saved for upload'");

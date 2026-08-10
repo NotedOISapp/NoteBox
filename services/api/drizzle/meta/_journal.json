@@ -113,6 +113,13 @@
       "when": 1784577900000,
       "tag": "0015_receipt_object_immutability",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1786370400000,
+      "tag": "0016_perspective_context_lifecycle",
+      "breakpoints": true
     }
   ]
 }

@@ -10,10 +10,15 @@ import {
   notes,
   privacyPreferences,
   receiptProcessingJobs,
+  receiptExtractionRevisions,
+  receiptAiAuthorizations,
+  perspectiveContextReceipts,
+  perspectiveContextSnapshots,
+  notePerspectiveStates,
   users,
   uploadReservations,
 } from '../db/schema.js';
-import { and, eq, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { decrypt } from '../utils/crypto.js';
 import { auditRoute } from '../middleware/audit.js';
 import { trackEvent } from '../utils/telemetry.js';
@@ -354,7 +359,15 @@ router.delete('/:id', auditRoute('delete_receipt', 'receipt'), validateRequest({
     )).limit(1);
     if (!receipt) { res.status(404).json({ error: 'NotFoundError' }); return; }
     await getStorage().deleteObject('receipts', receipt.storageKey);
-    await db.delete(receipts).where(eq(receipts.id, receipt.id));
+    await db.transaction(async (tx) => {
+      const memberships = await tx.select({ snapshotId: perspectiveContextReceipts.snapshotId }).from(perspectiveContextReceipts).where(eq(perspectiveContextReceipts.receiptId, receipt.id));
+      if (memberships.length > 0) {
+        const snapshotIds = memberships.map((item) => item.snapshotId);
+        await tx.update(perspectiveContextSnapshots).set({ status: 'deleted' }).where(sql`${perspectiveContextSnapshots.id} IN ${snapshotIds}`);
+        await tx.update(notePerspectiveStates).set({ activeGenerationSetId: null, activeContextSnapshotId: null, updatedAt: new Date() }).where(sql`${notePerspectiveStates.activeContextSnapshotId} IN ${snapshotIds}`);
+      }
+      await tx.delete(receipts).where(eq(receipts.id, receipt.id));
+    });
     res.json({ success: true });
   } catch (error) {
     logError('Receipt deletion failed', error);
@@ -450,7 +463,21 @@ router.delete('/:id/ocr', auditRoute('delete_ocr_text', 'receipt'), validateRequ
     )).limit(1);
     if (!receipt) { res.status(404).json({ error: 'NotFoundError' }); return; }
 
-    await db.delete(ocrTexts).where(eq(ocrTexts.receiptId, receipt.id));
+    await db.transaction(async (tx) => {
+      const revisions = await tx.select({ id: receiptExtractionRevisions.id }).from(receiptExtractionRevisions).where(and(eq(receiptExtractionRevisions.receiptId, receipt.id), eq(receiptExtractionRevisions.userId, userId)));
+      if (revisions.length > 0) {
+        const memberships = await tx.select({ snapshotId: perspectiveContextReceipts.snapshotId }).from(perspectiveContextReceipts).where(sql`${perspectiveContextReceipts.extractionRevisionId} IN ${revisions.map((revision) => revision.id)}`);
+        if (memberships.length > 0) {
+          const snapshotIds = memberships.map((item) => item.snapshotId);
+          await tx.update(perspectiveContextSnapshots).set({ status: 'deleted' }).where(sql`${perspectiveContextSnapshots.id} IN ${snapshotIds}`);
+          await tx.update(notePerspectiveStates).set({ activeGenerationSetId: null, activeContextSnapshotId: null, updatedAt: new Date() }).where(sql`${notePerspectiveStates.activeContextSnapshotId} IN ${snapshotIds}`);
+        }
+        await tx.delete(perspectiveContextReceipts).where(sql`${perspectiveContextReceipts.extractionRevisionId} IN ${revisions.map((revision) => revision.id)}`);
+      }
+      await tx.update(receiptAiAuthorizations).set({ revokedAt: new Date() }).where(and(eq(receiptAiAuthorizations.receiptId, receipt.id), eq(receiptAiAuthorizations.userId, userId), isNull(receiptAiAuthorizations.revokedAt)));
+      await tx.delete(receiptExtractionRevisions).where(and(eq(receiptExtractionRevisions.receiptId, receipt.id), eq(receiptExtractionRevisions.userId, userId)));
+      await tx.delete(ocrTexts).where(eq(ocrTexts.receiptId, receipt.id));
+    });
     await trackEvent(userId, 'ocr_text_deleted', { receiptId: receipt.id });
     res.json({ success: true, status: 'not_requested' });
   } catch (error) {
@@ -551,6 +578,36 @@ router.post('/:id/ocr', auditRoute('extract_ocr_text', 'receipt'), validateReque
     logError('OCR request failed', error);
     res.status(500).json({ error: 'InternalServerError' });
   }
+});
+
+router.get('/:id/ai-authorization', validateRequest({ params: idParamSchema }), async (req: AuthenticatedRequest, res: Response) => {
+  const userId = req.user!.userId;
+  const [receipt] = await db.select().from(receipts).where(and(eq(receipts.id, req.params.id as string), eq(receipts.userId, userId))).limit(1);
+  if (!receipt) { res.status(404).json({ error: 'NotFoundError' }); return; }
+  const [revision] = await db.select().from(receiptExtractionRevisions).where(and(eq(receiptExtractionRevisions.receiptId, receipt.id), eq(receiptExtractionRevisions.userId, userId), isNull(receiptExtractionRevisions.deletedAt))).orderBy(desc(receiptExtractionRevisions.createdAt)).limit(1);
+  const [authorization] = revision ? await db.select().from(receiptAiAuthorizations).where(and(eq(receiptAiAuthorizations.receiptId, receipt.id), eq(receiptAiAuthorizations.extractionRevisionId, revision.id), eq(receiptAiAuthorizations.userId, userId), isNull(receiptAiAuthorizations.revokedAt))).limit(1) : [];
+  res.json({ receiptId: receipt.id, extractionRevisionId: revision?.id ?? null, authorized: Boolean(authorization) });
+});
+
+router.post('/:id/ai-authorization', auditRoute('authorize_receipt_ai', 'receipt'), validateRequest({ params: idParamSchema }), async (req: AuthenticatedRequest, res: Response) => {
+  const userId = req.user!.userId;
+  const [receipt] = await db.select().from(receipts).where(and(eq(receipts.id, req.params.id as string), eq(receipts.userId, userId))).limit(1);
+  if (!receipt) { res.status(404).json({ error: 'NotFoundError' }); return; }
+  if (receipt.scanStatus !== 'clean') { res.status(409).json({ error: 'RECEIPT_SECURITY_NOT_CLEAN' }); return; }
+  const [prefs] = await db.select().from(privacyPreferences).where(eq(privacyPreferences.userId, userId)).limit(1);
+  if (!prefs?.aiProcessingAllowed || !prefs.thirdPartyAiAllowed) { res.status(403).json({ error: 'ConsentRequired' }); return; }
+  const [revision] = await db.select().from(receiptExtractionRevisions).where(and(eq(receiptExtractionRevisions.receiptId, receipt.id), eq(receiptExtractionRevisions.userId, userId), isNull(receiptExtractionRevisions.deletedAt))).orderBy(desc(receiptExtractionRevisions.createdAt)).limit(1);
+  if (!revision) { res.status(409).json({ error: 'RECEIPT_TEXT_NOT_READY' }); return; }
+  const [authorization] = await db.insert(receiptAiAuthorizations).values({ receiptId: receipt.id, extractionRevisionId: revision.id, userId, authorizedAt: new Date(), revokedAt: null, policyVersion: 'receipt-ai-use-v1' }).onConflictDoUpdate({ target: [receiptAiAuthorizations.receiptId, receiptAiAuthorizations.extractionRevisionId], set: { authorizedAt: new Date(), revokedAt: null, policyVersion: 'receipt-ai-use-v1' } }).returning();
+  res.json({ receiptId: receipt.id, extractionRevisionId: revision.id, authorizationId: authorization.id, authorized: true });
+});
+
+router.delete('/:id/ai-authorization', auditRoute('revoke_receipt_ai', 'receipt'), validateRequest({ params: idParamSchema }), async (req: AuthenticatedRequest, res: Response) => {
+  const userId = req.user!.userId;
+  const [receipt] = await db.select().from(receipts).where(and(eq(receipts.id, req.params.id as string), eq(receipts.userId, userId))).limit(1);
+  if (!receipt) { res.status(404).json({ error: 'NotFoundError' }); return; }
+  await db.update(receiptAiAuthorizations).set({ revokedAt: new Date() }).where(and(eq(receiptAiAuthorizations.receiptId, receipt.id), eq(receiptAiAuthorizations.userId, userId), isNull(receiptAiAuthorizations.revokedAt)));
+  res.json({ receiptId: receipt.id, authorized: false });
 });
 
 export default router;

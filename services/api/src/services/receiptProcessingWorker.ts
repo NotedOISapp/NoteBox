@@ -7,6 +7,7 @@ import {
   ocrTexts,
   privacyPreferences,
   receiptProcessingJobs,
+  receiptExtractionRevisions,
   receipts,
 } from '../db/schema.js';
 import { getStorage, streamToBuffer } from '../compliance/storage.js';
@@ -266,6 +267,14 @@ async function processClaimedJob(job: ClaimedJob): Promise<void> {
         target: ocrTexts.receiptId,
         set: { extractedText: ciphertext, updatedAt: new Date() },
       });
+      await tx.insert(receiptExtractionRevisions).values({
+        receiptId: receipt.id,
+        userId: job.userId,
+        extractedText: ciphertext,
+        contentDigest: crypto.createHash('sha256').update(result.text, 'utf8').digest('hex'),
+        strategyVersion: `${provider.name}-ocr-v1`,
+        searchEligible: true,
+      }).onConflictDoNothing();
     });
   } catch (error) {
     await retryOrFinish(job, error);

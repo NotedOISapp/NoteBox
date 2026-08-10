@@ -1037,7 +1037,7 @@ Teach:
 - Perspective sub-headlines
 - Long-press preview
 - Unfiltered intensity menu
-- Scope toggle
+- Perspective Context Builder
 - People tagging
 - Receipts
 - OCR consent
@@ -1379,7 +1379,7 @@ Components:
 Rules:
 
 - Receipts are never auto-analyzed.
-- OCR only runs after Extract text or Use in response.
+- OCR only runs after an explicit Extract text or Process for Context action.
 - No video in v1.
 
 ### Screen 6: Tag People Sheet
@@ -1420,7 +1420,8 @@ Components:
 
 Rules:
 
-- All three Perspectives generate after Save.
+- Save is record-only and makes zero Perspective provider calls.
+- The user opens Perspectives, reviews Context, and taps Generate before the first FULL_SET is created.
 - No chat.
 
 ### Screen 8: Note Detail
@@ -2074,9 +2075,9 @@ Keep UI minimal.
 
 No chat thread in v1.
 
-Perspectives are single-shot responses attached to a saved Note.
+Perspectives are deliberate, single-shot responses attached to a saved Note.
 
-User writes Note -> saves Note -> all three Perspectives generate.
+User writes Note -> saves Note -> normal save flow completes with zero Perspective provider calls. The user then opens Perspectives, reviews Context, and taps Generate.
 
 The user's words are primary.
 
@@ -2084,7 +2085,7 @@ AI is controlled perspective, not conversation.
 
 ### 13.2 Three Perspectives
 
-After saving a Note, NoteBox automatically generates all three:
+After the user deliberately taps Generate, NoteBox atomically generates all three in a FULL_SET:
 
 - Aligned
 - Objective
@@ -2130,9 +2131,9 @@ Tapping a card may:
 - Focus it
 - Open Perspective Expanded modal
 
-Tapping does not trigger first generation.
+Tapping a Perspective card does not trigger first generation.
 
-First generation happens automatically after Save.
+Opening Note Detail or Perspectives does not generate. First generation occurs only after the user reviews Context and taps Generate.
 
 ### 13.5 Why cards stay visible together
 
@@ -2266,37 +2267,27 @@ Placement:
 - Or behind Unfiltered ellipsis
 - Do not show full controls inline by default
 
-### 13.11 Context scope
+### 13.11 Perspective Context Builder
 
-Default scope:
+The Context Builder supersedes the legacy broad Scope selector. Do not present a competing `This note only / Include this Box history / Include tagged people` control.
+
+Every FULL_SET starts with the authenticated, owned base Note. The server always includes its exact current NoteVersion; the client cannot omit it. Every selected Note automatically contributes all canonical Add More blocks and exact revisions belonging to that Note. Add More is not independently selected in v1.
+
+The user flow is:
 
 ```text
-This note only
+Perspectives -> Context -> Add context -> choose Box -> select Notes -> review Receipts -> Done -> Generate
 ```
 
-Scope options:
+The Box Note Selector provides canonical search-v1 phrase/keyword search, date filtering, relevance/newest/oldest sorting, full-row selection, Select This Page, and Select All Results. Select All Results means the complete filtered result set; Select This Page means only the returned page. Filter, sort, and page changes preserve existing selections, and each Box preserves independent state. Resolved Note IDs and revisions, not search strings, are frozen in the snapshot.
 
-- This note only, default
-- Include this Box history
-- Include tagged people across Boxes, paid only
+Free users may select any eligible history from the base Note's Box. Search, filters, sorting, pagination, and selection actions inside that Box are free mechanics. `advancedPerspectiveContext` is required for another Box or for Person as an explicit Context-selection dimension; Person tags on same-Box Notes do not create a paywall.
 
-Placement:
+All AI-eligible Receipts attached to selected Notes start included. The user may exclude individual Receipts without removing the parent Note. Unresolved, blocked-security, invalid, or orphaned Receipts remain visible and block generation until handled or explicitly excluded under the Receipt lifecycle. Receipts are never silently omitted or auto-analyzed.
 
-- Perspective Expanded modal or Perspective settings menu
-- Not front-and-center before first Note save
+FULL_SET is required for the first generation and every Context change. It freezes one revision-proven snapshot and stores complete Aligned, Objective, and Unfiltered responses atomically. SINGLE_STATE is only for one-state regeneration against the active completed FULL_SET snapshot without Context changes.
 
-V1 safest implementation:
-
-- First generation uses This note only
-- User can change scope during regen
-- Regen with new scope saves a new AI response version for that state
-
-Scope enforcement:
-
-- Always cap context
-- Include Add more blocks
-- Include receipts only if user explicitly selects Use in response
-- Never auto-analyze receipts
+Selected Context is capped by the server-configured `PERSPECTIVE_MAX_INPUT_TOKENS` budget, default 12000. Exceeding it blocks generation; content is never silently truncated, sampled, summarized, or omitted.
 
 ### 13.12 Regeneration
 
@@ -2449,7 +2440,7 @@ Rules:
 - Show stop and cancel controls.
 - Never record secretly.
 - Never record in background.
-- Never auto-transcribe audio in v1 unless user taps Transcribe, Extract text, or Use in response.
+- Never auto-transcribe audio in v1; the user must explicitly tap Transcribe, Extract text, or Process for Context.
 - If audio is uploaded as a file rather than recorded in-app, treat it as a Receipt and do not analyze it automatically.
 - Audio files count toward Receipt limits and storage quotas.
 
@@ -2459,24 +2450,17 @@ Non-negotiable:
 
 Receipts are never auto-analyzed.
 
-OCR runs only when user taps:
-
-- Extract text
-- Use in response
+OCR runs only when the user explicitly taps Extract text or Process for Context.
 
 Extracted text is stored so OCR is not rerun unnecessarily.
 
 User must be able to delete extracted text without deleting the receipt.
 
-### 14.8 Use in response
+### 14.8 Perspective Context Receipt use
 
-A receipt is included in AI only if user explicitly enables Use in response.
+Search eligibility and third-party AI-processing eligibility are separate canonical permissions. A valid extracted revision may remain searchable after AI permission is absent or revoked; deleting the extraction removes it from Search.
 
-Default:
-
-```text
-Not included.
-```
+When the parent Note is selected in the Perspective Context Builder, every currently AI-eligible attached Receipt defaults to included. AI use still requires current global consent, per-Receipt authorization, exact extraction-revision authorization, security approval, inclusion in the frozen snapshot, and last-mile authorization revalidation immediately before each provider call. The user may exclude a Receipt individually. Searchability alone never authorizes provider transmission.
 
 ### 14.9 Sharing and screenshots
 
@@ -3505,20 +3489,14 @@ Unfiltered:
 
 ### 24.3 Context rules
 
-Default:
-
-- This note only
-
-Optional:
-
-- Include Box history
-- Include tagged people across Boxes, paid only
-
-Always cap context.
-
-Receipts only included if user enabled Use in response.
-
-OCR text only included if user extracted it.
+- The base Note is mandatory, revision-proven Context.
+- Every selected Note contributes all canonical Add More revisions.
+- Free users may select all eligible Notes in the base Box.
+- Additional Boxes and explicit Person Context require `advancedPerspectiveContext`.
+- All AI-eligible Receipts on selected Notes default to included and may be individually excluded.
+- Searchable extracted text does not imply AI-processing authorization.
+- Context changes require a new FULL_SET; SINGLE_STATE reuses the active frozen snapshot and its compatible pinned generation profile.
+- Enforce the configured selected-Context budget without truncation or omission.
 
 ### 24.4 Safety constraints
 
@@ -4352,7 +4330,7 @@ A build fails QA if any blocker occurs.
 ### 33.4 Receipt and OCR blockers
 
 - OCR runs automatically
-- Receipt is used in AI without Use in response
+- Receipt is sent to AI without current canonical AI authorization and Context inclusion
 - Extracted text cannot be deleted separately
 - Attachment quota not checked before upload
 - Video upload allowed in v1
@@ -4371,7 +4349,8 @@ A build fails QA if any blocker occurs.
 ### 33.6 AI blockers
 
 - Chat thread appears
-- Three Perspectives do not generate after Save
+- Save triggers any Perspective provider call
+- Deliberate initial Generate does not atomically create all three Perspectives
 - Free user cannot view all three Perspectives
 - Unfiltered encourages harassment, revenge, doxxing, stalking, or violence
 - AI diagnoses a person as fact
@@ -4443,13 +4422,15 @@ These are absolute.
 - Paper clip appears only on individual Notes with Receipts.
 - No video in v1.
 - No automatic OCR.
-- No Receipt used in AI unless user selects Use in response.
+- Searchable Receipt extraction remains separate from AI authorization.
+- Selected Notes default all AI-eligible Receipts to included; excluded or unauthorized Receipts never reach the provider.
 - Draft autosave is mandatory.
 - Panic hide is mandatory.
 - No push notifications in v1.
 - No live moderation while typing.
 - No chat thread in v1.
-- All three Perspectives generate after Save for everyone.
+- Save is record-only and makes zero Perspective provider calls.
+- Deliberate initial Generate creates one atomic FULL_SET containing all three Perspectives.
 - Free users can view all three Perspectives.
 - Perspective cards show sub-headlines at selection time.
 - Aligned sub-headline: Feel understood, right now.

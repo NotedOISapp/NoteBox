@@ -1,0 +1,33 @@
+FROM node:22.16.0-bookworm-slim AS build
+WORKDIR /app
+
+COPY services/api/package.json services/api/package-lock.json ./
+RUN npm ci
+
+COPY services/api/tsconfig.json ./
+COPY services/api/src ./src
+RUN npm run build && npm prune --omit=dev
+
+FROM node:22.16.0-bookworm-slim AS runtime
+ENV NODE_ENV=production \
+    CLAMAV_HOST=127.0.0.1 \
+    CLAMAV_PORT=3310 \
+    CLAMAV_UPDATE_ON_START=true
+WORKDIR /app
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates clamav clamav-daemon clamav-freshclam clamdscan \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /app/package.json /app/package-lock.json ./
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+COPY services/api/deploy/clamd-notebox.conf /etc/clamav/clamd-notebox.conf
+COPY services/api/deploy/receipt-provider-entrypoint.sh /usr/local/bin/receipt-provider-entrypoint.sh
+RUN chmod 0755 /usr/local/bin/receipt-provider-entrypoint.sh \
+    && mkdir -p /run/clamav /var/lib/clamav \
+    && chown -R clamav:clamav /run/clamav /var/lib/clamav
+
+EXPOSE 3002
+ENTRYPOINT ["/usr/local/bin/receipt-provider-entrypoint.sh"]
+CMD ["node", "dist/receiptProvider.js"]

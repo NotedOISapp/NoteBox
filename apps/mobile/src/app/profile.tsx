@@ -23,6 +23,7 @@ import {
 } from '@/services/privacy-lock';
 import { getEncryptedItem, removeEncryptedItem, setEncryptedItem } from '@/services/secure-local-storage';
 import { Directory, File, Paths } from 'expo-file-system';
+import { PUBLIC_LINKS } from '@/config/publicLinks';
 
 const EXPORT_TICKET_KEY = 'notebox_export_ticket';
 const EXPORT_DOWNLOAD_URL_KEY = 'notebox_export_download_url';
@@ -502,13 +503,18 @@ export default function ProfileScreen() {
                   </View>
                 )}
 
-                <Pressable onPress={() => handleOpenLink('https://notebox.app/privacy')} style={styles.subRowItem}>
+                <Pressable onPress={() => handleOpenLink(PUBLIC_LINKS.privacy)} style={styles.subRowItem}>
                   <ThemedText style={styles.subRowText}>Privacy Policy</ThemedText>
                   <SymbolView name="arrow.up.right" size={14} tintColor="#6F6763" />
                 </Pressable>
 
-                <Pressable onPress={() => handleOpenLink('https://notebox.app/terms')} style={styles.subRowItem}>
+                <Pressable onPress={() => handleOpenLink(PUBLIC_LINKS.terms)} style={styles.subRowItem}>
                   <ThemedText style={styles.subRowText}>Terms of Service</ThemedText>
+                  <SymbolView name="arrow.up.right" size={14} tintColor="#6F6763" />
+                </Pressable>
+
+                <Pressable onPress={() => handleOpenLink(PUBLIC_LINKS.support)} style={styles.subRowItem}>
+                  <ThemedText style={styles.subRowText}>NoteBox Support</ThemedText>
                   <SymbolView name="arrow.up.right" size={14} tintColor="#6F6763" />
                 </Pressable>
 

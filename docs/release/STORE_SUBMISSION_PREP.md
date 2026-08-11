@@ -1,94 +1,91 @@
-# Store Submission Preparation Guide
+# App Store Submission Preparation
 
-This guide maps out the required metadata, safety disclosures, and reviewer notes needed to submit NoteBox to the Apple App Store and Google Play Store, ensuring 100% compliance with current platform guidelines.
+Status: TestFlight preparation draft. This file is not proof of App Store approval, legal review, production deployment, or subscription pricing approval.
 
----
+NoteBox v1 is iOS-first. Do not reuse this document for Google Play or claim compliance that has not been independently verified.
 
-## 1. Apple Privacy Nutrition Label Mapping
+## Public URLs
 
-Since NoteBox utilizes a secure private backend and processes local notes/receipts, the following declarations must be made in App Store Connect under **App Privacy**:
+- Privacy Policy: https://notebox.duotap.app/privacy
+- Terms of Service: https://notebox.duotap.app/terms
+- Support: https://notebox.duotap.app/support
+- Support email: support@duotap.app
 
-### Data Collection Declarations
+All URLs must be published, TLS-valid, publicly readable, and checked from a device outside the deployment account before TestFlight review.
 
-| Data Type | Category | Linked to User? | Used for Tracking? | Purpose |
-| :--- | :--- | :--- | :--- | :--- |
-| **Contact Info** | Email Address | Yes | No | **App Functionality:** Required for account creation, Apple Sign-In authentication, and critical security/billing notices. |
-| **Purchases** | Purchase History | Yes | No | **App Functionality:** Needed to verify subscription state, restore purchases, and unlock entitlement levels. |
-| **User Content** | Text Messages / Notes | Yes | No | **App Functionality:** Core feature (writing/saving notes). *All note content is stored in the user's private database segment and is never sold, shared, or used for model training.* |
-| **User Content** | Photos or Videos | Yes | No | **App Functionality:** Core feature (attaching receipt screenshots and documents to notes). |
-| **Identifiers** | User ID | Yes | No | **App Functionality:** Internal database UUID and Apple Sign-In identifier (`apple_id`) used to map notes and boxes to the correct user account. |
+## App Privacy working inventory
 
-### Data Tracking & Third-Party Sharing
-*   **Tracking:** NoteBox **does not** track users across third-party apps or websites.
-*   **Third-Party AI Opt-In:** If the user opts into AI Perspectives, note text is transmitted to the configured AI API (e.g., OpenAI). This is strictly for real-time inference. No PII is sent (it is redacted locally/server-side first), and the data is contractually excluded from training.
+The App Store Connect privacy questionnaire must be completed from the shipping build and current processor contracts. The following is a working inventory, not a substitute for that review.
 
----
+| Data category | Linked to user | Tracking | Purpose |
+| --- | --- | --- | --- |
+| Contact information supplied through Sign in with Apple | Yes | No | Authentication and account support |
+| Purchase and transaction identifiers | Yes | No | Subscription verification, restore, and entitlements |
+| User content: Notes, Add More, People associations, and Perspective selections | Yes | No | Core app functionality and user-requested AI generation |
+| Receipt files and extracted text | Yes | No | Attachment storage, security scanning, search, and user-authorized OCR/AI use |
+| Internal user and device/session identifiers | Yes | No | Authentication, security, privacy requests, and reliability |
+| Sanitized product and operational events | Potentially | No | Reliability, entitlement accounting, and abuse prevention |
 
-## 2. Google Play Data Safety Mapping
+### Third-party processing
 
-For the Google Play Console, use the following declarations:
+- Saving a Note is record-only and does not invoke an AI provider.
+- When a user deliberately grants the required permissions, reviews Perspective Context, and taps Generate, the exact approved Context is sent to the configured AI provider.
+- Selected Context can contain personal information. Do not state that all PII is redacted unless the shipping implementation and evidence prove that claim.
+- NoteBox does not opt private content into model training.
+- Do not claim zero provider retention unless an applicable provider agreement supports it.
+- Receipt security scanning and OCR are separate from Perspective AI authorization and must be disclosed accurately.
 
-### Data Collection & Sharing
-*   **Data Sharing:** NoteBox **does not share** any user data with third parties.
-*   **Data Collection:**
-    *   **Personal Info:** Email address and User IDs are collected (linked, required, not shared).
-    *   **Financial Info:** Purchase history is collected (linked, required, not shared).
-    *   **Files and Docs:** User-generated notes and attached media are collected (linked, required, not shared).
+The final questionnaire must also be reconciled with `services/api/src/privacy/dataInventory.ts`, account-deletion behavior, production logs, and the final Apple, Railway, AWS, and OpenAI contracts.
 
-### Security Practices
-*   **Encryption in Transit:** Yes, all data is transferred over a secure connection (HTTPS).
-*   **Account Deletion:** Yes, users can request that their data be deleted. NoteBox provides an in-app "Delete Account" button and a web-based deletion request page.
+## App Review information
 
----
+Suggested reviewer explanation:
 
-## 3. App Review Notes & Demo Account Details
+> NoteBox is a private record and perspective app for adults. Users can create Notes, organize related records and Receipts, search their authorized content, and deliberately request AI-generated Perspectives after reviewing the exact Context that will be used. Saving content never automatically invokes AI.
 
-When submitting the app for review, provide the following instructions in the **App Review Information** section:
+### Authentication
 
-### Reviewer Instructions
-> **App Description & Context:**
-> NoteBox is a private local-first record and pattern clarity app designed for adults (17+). It provides a secure space for users to record personal notes, organize receipts, and optionally receive AI-generated perspectives on their records.
->
-> **Access Requirements:**
-> NoteBox uses Sign in with Apple. We have pre-configured a credentials bypass for review purposes. Please use the credentials below to log into the test environment.
->
-> **Demo Credentials:**
-> *   **Method:** Tap "Sign in with Apple" -> Select "Use Demo Credentials" (bypasses native Apple Sign-In sheet in the Sandbox/Review build).
-> *   **Username/Email:** `reviewer@notebox.app`
-> *   **Password / Verification Pin:** `000000` (Self-declared age: 25)
->
-> **StoreKit / Subscription Testing:**
-> NoteBox includes a premium subscription tier ("NoteBox Pro"). You can test the subscription flow using the StoreKit sandbox environment by tapping on the Settings -> Upgrade to Pro card. No real money will be charged.
+- The review build must use the real Sign in with Apple flow and the configured review/sandbox environment.
+- There is no production credential bypass and no hardcoded reviewer password in the repository.
+- If Apple requests a demonstration account or special review steps, create them through an approved review-only process and place the instructions in App Store Connect, never in source control.
 
----
+### Subscription testing
 
-## 4. Screenshot Paywall & Disclosure Guide
+- Product identifier: `com.notebox.pro.monthly`
+- Price and introductory offer: finalize after TestFlight
+- Display only StoreKit-provided localized price, period, and introductory-offer eligibility.
+- Verify purchase, cancellation, renewal state, Restore Purchases, and Manage Subscription on a real iPhone.
+- Do not invent a billing date or trial period in app or submission copy.
 
-To satisfy App Store Review Guidelines (specifically 3.1.2 on Subscriptions), the premium paywall screenshots must clearly show:
+## Subscription disclosure checks
 
-1.  **Product Disclosures:**
-    *   **Plan Name:** NoteBox Pro
-    *   **Price:** $4.99 / month (or local equivalent)
-    *   **Trial Period:** 14-day free trial, followed by the standard monthly charge.
-    *   **First Billing Date:** Visually show the exact date when the trial ends and the first charge occurs.
-2.  **Auto-Renewal Verbatim Copy:**
-    *   *"Subscription automatically renews unless auto-renew is turned off at least 24 hours before the end of the current period."*
-3.  **Cancellation Instructions:**
-    *   *"Manage or cancel your subscription at any time in your device's App Store Account Settings. How to Cancel."*
-4.  **Terms & Privacy Links:**
-    *   Include legible, clickable links to the **Terms of Service** and **Privacy Policy** at the bottom of the paywall screen.
+Before public submission, confirm that the paywall visibly provides:
 
----
+1. Plan name and localized StoreKit price.
+2. Billing period and any Apple-confirmed introductory offer.
+3. Auto-renewal and cancellation language approved for the storefront.
+4. Restore Purchases and Manage Subscription.
+5. Working Terms and Privacy links.
 
-## 5. In-App Account Deletion Flow (Apple Guideline 5.1.1(v))
+## Account deletion
 
-Apple requires apps that support account creation to also support account deletion from within the app.
+The app provides in-app account deletion. The implemented flow:
 
-### Deletion Verification Walkthrough
-1.  **Navigation:** User taps **Settings** -> **Account Settings** -> **Delete Account** (accessible in exactly 2 taps from the dashboard).
-2.  **Disclosure Modal:** User is presented with a clear warning explaining the deletion process:
-    *   All boxes, notes, receipts, perspectives, and tags will be soft-deleted immediately.
-    *   Data is permanently purged after a 30-day grace period.
-    *   *Note: Active App Store subscriptions must be canceled manually via Apple ID Settings.*
-3.  **Confirmation Action:** User must check a confirmation box and tap a red button labeled **"Permanently Delete My Account"**.
-4.  **Backend Action:** The app issues a `POST /v1/account/delete` request, changing the user's status to `deletion_pending` and logging a hash-chained entry in `privacy_audit_logs`.
+1. Requires recent authentication.
+2. Revokes active access and marks deletion pending.
+3. Schedules private database and object-storage content for hard deletion.
+4. Exposes status through the opaque deletion-status token.
+5. Separately attempts Sign in with Apple token revocation.
+
+Do not describe a 30-day grace period; the current implementation does not establish one. Explain that deleting the NoteBox account does not automatically cancel an App Store subscription.
+
+## TestFlight evidence required before public submission
+
+- Release-candidate CI and repository verification pass from the correct release branch.
+- Production API, PostgreSQL, S3, Receipt scanning, Textract, and OpenAI integrations pass end to end.
+- Sign in with Apple and StoreKit pass on real devices.
+- Account export and deletion pass against isolated TestFlight data.
+- Privacy, Terms, and Support URLs are live.
+- Production logs are reviewed for private-content leakage.
+- Final screenshots and metadata match the shipping build.
+- DuoTap LLC founder approval, legal copy review, Paid Apps Agreement, banking, and tax setup are recorded outside the repository.

@@ -8,8 +8,10 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
+    "start:receipt-provider": "node dist/receiptProvider.js",
     "db:generate": "node ../../scripts/check-migration-integrity.js && drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
+    "db:migrate:production": "node dist/db/migrate.js",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "test": "npm run test:inventory && npm run test:unit && npm run test:integration",
@@ -23,6 +25,7 @@
   "dependencies": {
     "@apple/app-store-server-library": "^3.1.0",
     "@aws-sdk/client-s3": "^3.1090.0",
+    "@aws-sdk/client-textract": "3.1090.0",
     "@aws-sdk/s3-request-presigner": "^3.1090.0",
     "archiver": "^8.0.0",
     "argon2": "^0.41.1",
@@ -69,6 +72,7 @@
   },
   "packageManager": "npm@10.9.2",
   "overrides": {
-    "undici": "7.28.0"
+    "undici": "7.28.0",
+    "brace-expansion": "5.0.9"
   }
 }

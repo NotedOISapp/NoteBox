@@ -15,6 +15,7 @@ import {
   type StoreKitProduct,
   subscriptionPeriodLabel,
 } from '@/services/storekit';
+import { PUBLIC_LINKS } from '@/config/publicLinks';
 
 interface PaywallProps {
   visible: boolean;
@@ -277,11 +278,11 @@ export function PaywallModal({ visible, onClose }: PaywallProps) {
 
           {/* Policy Links footer */}
           <View style={styles.footer}>
-            <Pressable onPress={() => openUrl('https://notebox.app/terms')}>
+            <Pressable onPress={() => openUrl(PUBLIC_LINKS.terms)}>
               <ThemedText type="small" themeColor="textSecondary" style={styles.footerLink}>Terms of Service</ThemedText>
             </Pressable>
             <ThemedText type="small" themeColor="textSecondary">|</ThemedText>
-            <Pressable onPress={() => openUrl('https://notebox.app/privacy')}>
+            <Pressable onPress={() => openUrl(PUBLIC_LINKS.privacy)}>
               <ThemedText type="small" themeColor="textSecondary" style={styles.footerLink}>Privacy Policy</ThemedText>
             </Pressable>
           </View>

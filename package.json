@@ -24,8 +24,9 @@
     "check:package-locks": "node scripts/check-package-locks.js",
     "check:test-suites": "node scripts/check-test-suite-classification.mjs",
     "check:migrations": "node scripts/check-migration-integrity.js",
+    "check:production-readiness": "node scripts/check-production-readiness.js",
     "check:repo-integrity": "node scripts/check-repository-integrity.js",
-    "check:repository": "npm run check:no-test-shortcuts && npm run check:env-safety && npm run check:package-locks && npm run check:test-suites && npm run check:migrations && npm run check:repo-integrity",
+    "check:repository": "npm run check:no-test-shortcuts && npm run check:env-safety && npm run check:package-locks && npm run check:test-suites && npm run check:migrations && npm run check:production-readiness && npm run check:repo-integrity",
     "verify": "npm run check:repository && npm run lint && npm run build && npm run mobile:test && npm run api:test"
   },
   "engines": {

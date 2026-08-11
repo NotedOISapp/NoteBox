@@ -1,8 +1,8 @@
 import { Response, NextFunction } from 'express';
-import { AuthenticatedRequest } from './auth';
-import { pool, rlsStorage } from '../db';
+import { AuthenticatedRequest } from './auth.js';
+import { pool, rlsStorage } from '../db/index.js';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import * as schema from '../db/schema';
+import * as schema from '../db/schema.js';
 import { logError } from '../utils/logger.js';
 
 
